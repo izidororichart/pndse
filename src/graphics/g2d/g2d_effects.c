@@ -21,7 +21,8 @@ void kj_g2d_set_xform_x(const kj_target *t, float k, float add) {
     /* clip.x = 1 - y_phys/120 ; clip.y = 1 - x_phys/(w/2)
      * y_phys = y * scale ; x_phys = x' * scale + offset */
     const float half_w = t->width / 2.0f;
-    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), -t->scale / 120.0f, 1.0f,
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), -t->scale / 120.0f,
+                  1.0f - t->offset_y / 120.0f,
                   -t->scale * k / half_w, 1.0f - (t->offset_x + t->scale * add) / half_w);
     C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(),
                   1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT),
@@ -65,7 +66,7 @@ int kj_g2d_phys_x(const kj_target *t, int x) {
 }
 
 int kj_g2d_phys_y(const kj_target *t, int y) {
-    return (int)lroundf((float)y * t->scale);
+    return (int)lroundf(t->offset_y + (float)y * t->scale);
 }
 
 void kj_g2d_read_fx(const kj_g2d_span *c, kj_g2d_fx *f) {

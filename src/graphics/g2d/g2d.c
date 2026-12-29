@@ -1083,7 +1083,17 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     kj_g2d_read_fx(c, &f);
     const uint32_t layers_on = (c->dispcnt >> 8) & 0x1Fu;
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
-    const int sx0 = (int)(c->target->offset_x);
+    int sx0 = (int)(c->target->offset_x);
+    const kj_target *const display_target = c->target;
+    const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                 c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                 c->view == NULL && !c->capture;
+    kj_target battle_ui_target = *display_target;
+    if (battle_pixel_ui) {
+        battle_ui_target.scale = 1.0f;
+        battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
+        battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+    }
 
     restore_2d_state(c, sx0);
     if (f.windows) {
@@ -1095,7 +1105,17 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             kj_g2d_blend_off();
             C3D_StencilTest(true, GPU_ALWAYS, 0x30, 0, 0x30);
             C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+            if (battle_pixel_ui) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             draw_quads(&pr->obj[8]);
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
+            }
         }
         kj_g2d_write_windows(c);
         restore_2d_state(c, sx0);
@@ -1151,6 +1171,12 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
+            const bool battle_pixel_bg = battle_pixel_ui && bg == 1;
+            if (battle_pixel_bg) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
             } else if (c->nrows) {
@@ -1181,6 +1207,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->edge[bg], false);
                 restore_2d_state(c, sx0);
             }
+            if (battle_pixel_bg) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
+            }
             if (pr->band[bg].count != 0 && kj_wideart_texture() != NULL) {
                 /* The bands lie outside the DS columns: open the scissor
                  * to the wide screen and sample the wide-art texture. */
@@ -1198,6 +1229,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             }
         }
         if (pr->obj_ok) {
+            if (battle_pixel_ui) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             if (c->field_player) {
                 /* One fifth of the interface scale is exactly 1/4 pixel.
                  * A mixed OBJ list keeps its original stencil and depth order. */
@@ -1209,6 +1245,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
             if (c->field_player) {
                 kj_g2d_set_span_xform(c);
+            }
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
             }
         }
     }

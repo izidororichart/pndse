@@ -17,7 +17,7 @@ jobs:
           import pathlib
 
           root = pathlib.Path(".")
-          omitted = {"tests", ".github", ".gitignore", "xtask.toml"}
+          omitted = {"tests", ".github", ".git", ".gitignore", "xtask.toml"}
           ignored = {"build", "__pycache__"}
           entries = []
           for parent, subdirs, names in os.walk(root):
@@ -39,7 +39,7 @@ jobs:
 
           digest = hashlib.sha256()
           for relative, data in sorted(entries):
-              digest.update(f"{relative}\\0{len(data)}\\0".encode())
+              digest.update(f"{relative}\0{len(data)}\0".encode())
               digest.update(data)
           print(f"ENGINE_TREE_HASH={digest.hexdigest()}")
           print(f"ENGINE_TREE_FILES={len(entries)}")

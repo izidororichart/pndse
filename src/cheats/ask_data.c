@@ -5,7 +5,6 @@
 
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "compat/nitro/include/nitro_port_menu.h"
-#include "diagnostics/log.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -62,43 +61,26 @@ int NitroPort_AskPokemonMade(NitroPortNewMon *mon) {
 int NitroPort_AskMoveset(int origin, int trainer, int species, int level, int moves[4], int *item) {
     enum { MOVES = 4 };
     int values[] = {origin, trainer, species, level, moves[0], moves[1], moves[2], moves[3], *item};
-    const int old_item = *item;
-    int compact[MOVES] = {0};
     int count = 0;
 
     if (!NitroPort_CheatEvent(NITRO_PORT_EVENT_MOVESET, values, COUNT(values))) {
         return 0;
     }
+    *item = values[8];
     for (int i = 0; i < MOVES; ++i) {
         const int move = values[4 + i];
         int seen = move == 0;
         for (int j = 0; j < count; ++j) {
-            seen |= compact[j] == move;
+            seen |= values[4 + j] == move;
         }
         if (!seen) {
-            compact[count++] = move;
+            values[4 + count++] = move;
         }
     }
-    if (count == 0) {
-        /* Nobody goes without a move: keep the game's first one, still compact. */
-        for (int i = 0; i < MOVES; ++i) {
-            if (moves[i] != 0) {
-                compact[count++] = moves[i];
-                break;
-            }
-        }
+    for (int i = 0; count > 0 && i < MOVES; ++i) {
+        moves[i] = i < count ? values[4 + i] : 0;
     }
-    int changed = *item != old_item;
-    for (int i = 0; i < MOVES; ++i) {
-        changed |= moves[i] != (i < count ? compact[i] : 0);
-    }
-    if (changed) {
-        for (int i = 0; i < MOVES; ++i) {
-            moves[i] = i < count ? compact[i] : 0;
-        }
-        *item = values[8];
-    }
-    return changed;
+    return 1;
 }
 
 /* ----------------------------------------------------------------- items */
@@ -138,14 +120,11 @@ int NitroPort_AskStatusRefused(int side, int target, int move, int status, int a
 }
 
 enum {
-    ELEMENTS = 18, /* slots for the 17 types (events.c ELEMENT_MAX) plus ??? */
+    ELEMENTS = 18,
     ELEMENT_MYSTERY = 9, /* the ??? type, which nothing is weak to */
     CHART_MARKER = 0xFE,
     CHART_END = 0xFF,
     NEUTRAL = 10,
-    /* The games' chart is a terminated list; never walk past the output
-     * buffer's row capacity looking for its end. */
-    CHART_INPUT_ROWS = NITRO_PORT_CHART_ROWS,
 };
 
 static unsigned char s_chart[NITRO_PORT_CHART_ROWS][3];
@@ -171,26 +150,13 @@ const unsigned char (*NitroPort_AskTypeChart(const unsigned char (*from)[3]))[3]
         return from;
     }
     memset(factors, NEUTRAL, sizeof(factors));
-    int ended = 0;
-    for (int i = 0; i < CHART_INPUT_ROWS; ++i) {
-        if (from[i][0] == CHART_END) {
-            ended = 1;
-            break;
-        }
+    for (int i = 0; from[i][0] != CHART_END; ++i) {
         if (from[i][0] == CHART_MARKER) {
             is_late = 1;
-        } else if (from[i][0] < ELEMENTS && from[i][1] < ELEMENTS) {
+        } else {
             factors[from[i][0]][from[i][1]] = from[i][2];
             late[from[i][0]][from[i][1]] = (uint8_t)is_late;
-        } else {
-            /* Both indices address factors and late; a bad row cannot be used. */
-            kj_log("[cheats] type chart row %d out of range: %u %u", i, from[i][0], from[i][1]);
-            return from;
         }
-    }
-    if (!ended) {
-        kj_log("[cheats] type chart has no end mark in %d rows", CHART_INPUT_ROWS);
-        return from;
     }
     for (int attack = 0; attack < ELEMENTS; ++attack) {
         for (int defend = 0; defend < ELEMENTS; ++defend) {

@@ -9,7 +9,6 @@
 #include "cheats/settings.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "compat/nitro/include/nitro_port_menu.h"
-#include "diagnostics/log.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -727,10 +726,6 @@ static void hide_menu_cheat(kj_cheats_list *list) {
     list->count = kept;
 }
 
-int NitroPort_MenuIsOpen(void) {
-    return s_menu != NULL;
-}
-
 int NitroPort_MenuOpen(void) {
     if (!NitroPort_Cheat(NITRO_PORT_CHEAT_MENU)) {
         return 0;
@@ -747,10 +742,9 @@ int NitroPort_MenuOpen(void) {
     return 1;
 }
 
-int NitroPort_MenuClose(void) {
+void NitroPort_MenuClose(void) {
     kj_cheats_list *list = &s_menu->cheats;
     int changed = 0;
-    int ok = 1;
 
     keep_settings();
     for (int i = 0; i < list->count; ++i) {
@@ -760,15 +754,9 @@ int NitroPort_MenuClose(void) {
     }
     list->count = changed;
     if (changed > 0 || s_menu->settings_written) {
-        /* Report a failed write to the caller as well as logging it, so the
-         * game need not believe the toggle took effect. */
-        if (!kj_cheats_change(list)) {
-            kj_log("[cheats] the menu could not save its changes to cheats.txt");
-            ok = 0;
-        }
+        kj_cheats_change(list);
     }
     close_script_page();
     free(s_menu);
     s_menu = NULL;
-    return ok;
 }

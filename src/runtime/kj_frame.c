@@ -20,7 +20,6 @@
 #include "kj_field_view.h"
 #include "kj_g3.h"
 #include "kj_g3_diag_internal.h"
-#include "kj_port.h"
 #include "kj_screen.h"
 #include "kj_capture_rules.h"
 
@@ -68,7 +67,6 @@ static kj_ds_memory s_memory;
 static u32 s_vblanks;
 static u32 s_publishes;
 static u32 s_last_publish_vblank;
-static bool s_publish_pending;
 static kj_capture_latch s_capture_latch;
 
 static const u32 BANK_LCDC_OFFSET[9] = {
@@ -105,7 +103,7 @@ static void decode_banks(kj_vram_bank banks[9]) {
     }
 }
 
-static void publish(bool fallback) {
+static void publish(void) {
     kj_frame_input in;
 
     /* The per-line registers of this frame: H-blank handlers and DMAs run
@@ -127,7 +125,6 @@ static void publish(bool fallback) {
     memset(&in, 0, sizeof(in));
     in.mem = kj_ds_get_memory();
     s_memory.oam_wide_dx = NitroPort_WideObjOffsets();
-    s_memory.player_rgb = kj_g3_player_rgb();
     decode_banks(in.banks);
     s_memory.bg_vram_a = NitroPort_VramBgView(0);
     s_memory.bg_vram_b = NitroPort_VramBgView(1);
@@ -139,7 +136,6 @@ static void publish(bool fallback) {
     in.g3 = kj_g3_take_frame();
     in.vblank_count = s_vblanks;
     in.game_frame = ++s_publishes;
-    in.fallback = fallback;
     in.engine_a_on_top = NitroPort_EngineAOnTop() != FALSE;
     /* DISPCAPCNT is armed for the next frame during this V-blank. Latch it
      * and the destination bank's range now; the capture itself runs with the
@@ -173,14 +169,7 @@ void NitroPort_CaptureRepeats(BOOL repeats) {
 }
 
 void NitroPort_VBlankWorkDone(void) {
-    publish(false);
-}
-
-/* After ONRESTORE, force one full publish on the next V-blank: the HOME menu
- * owned the screens during suspension, so the presented image cannot be
- * assumed to survive. */
-void kj_ds_force_publish(void) {
-    s_publish_pending = true;
+    publish();
 }
 
 void NitroPort_OnFrame(void) {
@@ -211,14 +200,8 @@ void NitroPort_OnFrame(void) {
     NitroPort_SetButtons(input->keys, FALSE);
     NitroPort_SetTouch(input->touch ? TRUE : FALSE, input->touch_x, input->touch_y);
 
-    if (s_publish_pending) {
-        s_publish_pending = false;
-        /* Clear the renderer's dry-picture decision from before the suspend
-         * so this publish draws and submits a complete frame. */
-        (void)kj_ctr_capture_next_frame(true);
-        publish(true);
-    } else if (s_vblanks - s_last_publish_vblank > PUBLISH_GRACE_VBLANKS) {
-        publish(true);
+    if (s_vblanks - s_last_publish_vblank > PUBLISH_GRACE_VBLANKS) {
+        publish();
     }
 }
 
@@ -230,20 +213,16 @@ BOOL NitroPort_EngineAOnTop(void) {
 void NitroPort_Terminate(void) {
     NitroPort_Log("[kj] the game terminated itself (OS_Terminate)");
     NitroPort_CardFlush();
-    if (kj_port.on_terminate != NULL) {
-        kj_port.on_terminate();
-    }
     kj_ctr_terminate();
 }
 
 void NitroPort_ResetSystem(u32 parameter) {
     /* A DS soft reset restarts the program from its entry. Static state of
-     * the original game cannot be re-initialised in place, so flush the card,
-     * tear down and relaunch this title via APT chainload (D3). */
-    NitroPort_Log("[kj] soft reset requested (parameter %lu); relaunching",
-                  (unsigned long)parameter);
+     * the original game cannot be re-initialised in place, so the program
+     * closes; relaunch is the user's (tracked: docs/worklog). */
+    NitroPort_Log("[kj] soft reset requested (parameter %lu); closing", (unsigned long)parameter);
     NitroPort_CardFlush();
-    kj_ctr_relaunch();
+    kj_ctr_terminate();
 }
 
 void kj_g3_log_op_profile(void);

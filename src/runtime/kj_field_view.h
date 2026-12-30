@@ -26,7 +26,7 @@ enum {
 typedef struct kj_field_view_desc {
     uint32_t requested_mode;  /* from config.txt */
     uint32_t configured_mode; /* after offscreen allocation checks */
-    uint32_t effective_mode;  /* legacy unless this is the upper field */
+    uint32_t effective_mode;  /* configured global world projection */
     uint32_t scene_id;        /* KJ_SCREEN_* of the published scene */
     uint32_t scene_generation;
     uint32_t view_generation; /* changes only when the projection changes */
@@ -50,7 +50,7 @@ bool kj_field_view_vis_cull_enabled(void);
  * `debug: 0x1000`). Development-only; never enabled by config.txt. */
 void kj_field_view_set_box_cull_enabled(bool enabled);
 bool kj_field_view_box_cull_enabled(void);
-/* Safe fallback used by non-field scenes and by soft reset. */
+/* Reset to the global 1x default. */
 void kj_field_view_reset(void);
 
 #endif

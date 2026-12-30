@@ -165,10 +165,6 @@ static void dl_state_apply(const dl_state *st) {
         s_mtx_mode = st->mode;
     }
     if (m & PS_PROJ) {
-#ifndef HGSS_PROFILE_OFF
-        ++s_work.epoch_bump_state_apply;
-        ++s_work.epoch_bump_total;
-#endif
         s_proj = st->proj;
         matrix_ids_changed();
     }
@@ -176,9 +172,6 @@ static void dl_state_apply(const dl_state *st) {
         s_pos = st->pos;
     }
     if (m & (PS_PROJ | PS_POS)) {
-#ifndef HGSS_PROFILE_OFF
-        note_clip_dirty(CLIP_REASON_SNAPSHOT);
-#endif
         clip_changed();
     }
     if (m & PS_VEC) {

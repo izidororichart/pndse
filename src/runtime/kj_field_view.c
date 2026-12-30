@@ -65,8 +65,10 @@ void kj_field_view_configure(uint32_t requested, uint32_t configured) {
 }
 
 void kj_field_view_set_scene(uint32_t screen_id, uint32_t generation) {
-    const uint32_t new_mode =
-        screen_id == KJ_SCREEN_FIELD ? s_view.configured_mode : KJ_FIELD_VIEW_LEGACY;
+    /* Global 1x test: use the configured world projection in every scene,
+     * including battles and menus. Keep upper_field as a separate identity flag
+     * so field-only culling and gameplay policies remain scene-aware. */
+    const uint32_t new_mode = s_view.configured_mode;
     const bool mode_changed = new_mode != s_view.effective_mode;
     if (mode_changed) {
         ++s_view_generation; /* invalidate projection-keyed caches */
@@ -107,9 +109,9 @@ bool kj_field_view_box_cull_enabled(void) {
 }
 
 void kj_field_view_reset(void) {
-    s_view.requested_mode = KJ_FIELD_VIEW_LEGACY;
-    s_view.configured_mode = KJ_FIELD_VIEW_LEGACY;
-    s_view.effective_mode = KJ_FIELD_VIEW_LEGACY;
+    s_view.requested_mode = KJ_FIELD_VIEW_1X;
+    s_view.configured_mode = KJ_FIELD_VIEW_1X;
+    s_view.effective_mode = KJ_FIELD_VIEW_1X;
     s_view.upper_field = false;
     s_view.scene_id = KJ_SCREEN_UNKNOWN;
     s_view.scene_generation = 0;

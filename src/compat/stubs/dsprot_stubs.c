@@ -21,8 +21,6 @@
  * The game's pass-callbacks are harmless dummies; the fail-callbacks
  * (Heap_AllocAtEnd heap-clobbering) never run.
  *
- * Each check logs its name once through NitroPort_Unimplemented.
- *
  * Signatures match build/upstream lib/include/dsprot.h. This file includes
  * no SDK headers; it needs nothing but u32.
  */
@@ -32,13 +30,8 @@
 
 typedef uint32_t u32;
 
-/* Provided by port_log.c: logs once per name. */
-extern int NitroPort_Unimplemented(const char *what);
-
-/* One check: report its name once, then `pass`, calling the callback only
- * on a pass. */
-static u32 GenuineCart(void *callback, u32 pass, const char *name) {
-    NitroPort_Unimplemented(name);
+/* One check: report `pass`, calling the callback only on a pass. */
+static u32 GenuineCart(void *callback, u32 pass) {
     if (callback != NULL && pass) {
         ((void (*)(void))callback)();
     }
@@ -46,25 +39,25 @@ static u32 GenuineCart(void *callback, u32 pass, const char *name) {
 }
 
 u32 DSProt_DetectFlashcart(void *callback) {
-    return GenuineCart(callback, 0, __func__);
+    return GenuineCart(callback, 0);
 }
 
 u32 DSProt_DetectNotFlashcart(void *callback) {
-    return GenuineCart(callback, 1, __func__);
+    return GenuineCart(callback, 1);
 }
 
 u32 DSProt_DetectEmulator(void *callback) {
-    return GenuineCart(callback, 0, __func__);
+    return GenuineCart(callback, 0);
 }
 
 u32 DSProt_DetectNotEmulator(void *callback) {
-    return GenuineCart(callback, 1, __func__);
+    return GenuineCart(callback, 1);
 }
 
 u32 DSProt_DetectDummy(void *callback) {
-    return GenuineCart(callback, 0, __func__);
+    return GenuineCart(callback, 0);
 }
 
 u32 DSProt_DetectNotDummy(void *callback) {
-    return GenuineCart(callback, 1, __func__);
+    return GenuineCart(callback, 1);
 }

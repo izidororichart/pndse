@@ -4,8 +4,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Overworld rendering mode. Legacy is the default and the safe fallback for
- * every failure mode; see docs/engineering/hgss-remaster/FIELD_SCALING.md. */
+/* World rendering mode. 1x is the default and safe fallback; legacy remains
+ * selectable for comparison. See docs/engineering/hgss-remaster/FIELD_SCALING.md. */
 typedef enum {
     KJ_FIELD_SCALE_LEGACY,
     KJ_FIELD_SCALE_1X,
@@ -21,7 +21,7 @@ typedef enum {
 
 /* Pure parser, usable by native tests. `text` need not be NUL terminated.
  * `requested` is the last valid mode seen; `effective` is the mode that will
- * actually be used (legacy unless a valid value was found). */
+ * actually be used (1x unless a valid value was found). */
 kj_config_status kj_config_parse(const char *text, size_t length, kj_field_scale *requested,
                                  kj_field_scale *effective);
 const char *kj_config_scale_name(kj_field_scale mode);

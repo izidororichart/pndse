@@ -9,8 +9,6 @@
 #ifndef NITRO_PORT_MENU_H_
 #define NITRO_PORT_MENU_H_
 
-#include <stddef.h>
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,8 +52,6 @@ typedef struct {
 /* Returns 0 when the player has not turned the menu on, or there is no memory.
  * After 1, MenuClose must follow. */
 int NitroPort_MenuOpen(void);
-/* 1 from a successful MenuOpen until MenuClose, 0 otherwise. */
-int NitroPort_MenuIsOpen(void);
 void NitroPort_MenuTitle(unsigned short out[NITRO_PORT_MENU_TEXT]);
 /* Returns 0 for a row below the last one. */
 int NitroPort_MenuRow(int row, NitroPortMenuRow *out);
@@ -67,9 +63,8 @@ int NitroPort_MenuItem(void);
 /* One of the game's screens has closed. `move` is the move the player picked
  * to forget, 0 to 3, or -1. */
 void NitroPort_MenuReturned(int move);
-/* Saves changed cheats to cheats.txt and starts or stops them. Returns 0 when
- * the write failed, 1 otherwise. */
-int NitroPort_MenuClose(void);
+/* Saves changed cheats to cheats.txt and starts or stops them. */
+void NitroPort_MenuClose(void);
 
 /*
  * What the menu asks the games, in src/game of each port. Slots count from 0.
@@ -120,22 +115,9 @@ int NitroPort_BackupPutBack(int index);
 /*
  * Replaces the personality in a Pokemon as the games keep it in the party, all
  * 236 bytes, and scrambles its data again to match. The caller must then set
- * its Ability and work out its stats. `size_bytes` is the size of the caller's
- * struct and must be at least NITRO_PORT_MON_BYTES; smaller structs are left
- * untouched. Only the first NITRO_PORT_MON_BYTES are ever read or written.
+ * its Ability and work out its stats.
  */
-#define NITRO_PORT_MON_BYTES 236
-void NitroPort_ChangePersonalityBytes(void *mon, unsigned int personality, size_t size_bytes);
-/* Default argument in C: the 2-argument form keeps the 236-byte contract. */
-#define NITRO_PORT_CHANGE_PERSONALITY_ARG3_(_1, _2, _3, NAME, ...) NAME
-#define NITRO_PORT_CHANGE_PERSONALITY_DEFAULT(mon, personality) \
-    NitroPort_ChangePersonalityBytes((mon), (personality), NITRO_PORT_MON_BYTES)
-#define NITRO_PORT_CHANGE_PERSONALITY_SIZED(mon, personality, bytes) \
-    NitroPort_ChangePersonalityBytes((mon), (personality), (bytes))
-#define NitroPort_ChangePersonality(...) \
-    NITRO_PORT_CHANGE_PERSONALITY_ARG3_(\
-        __VA_ARGS__, NITRO_PORT_CHANGE_PERSONALITY_SIZED, \
-        NITRO_PORT_CHANGE_PERSONALITY_DEFAULT, _)(__VA_ARGS__)
+void NitroPort_ChangePersonality(void *mon, unsigned int personality);
 /* A personality of this nature and Ability, 0 or 1, shiny or not, that gives
  * the same gender as `old`. `gender_ratio` is the species' own. Changes as
  * little of `old` as it can, and returns `old` when there is none. */

@@ -57,9 +57,6 @@ const char *kj_ds_pack_build_id(void); /* pack builder ID the program expects */
  * inside kj_ctr_publish_frame (on the game thread, while the game is
  * stopped at its frame boundary), so every read is coherent with one
  * published frame. */
-/* The battle HP offsets are -32/0/+32. The reserved entry is a field
- * sprite identity, never added to a battle coordinate. */
-#define KJ_OBJ_FIELD_PLAYER INT8_MIN
 typedef struct kj_ds_memory {
     const uint8_t *io;         /* 0x04000000.. I/O registers (engine A at +0, B at +0x1000) */
     const uint8_t *pltt;       /* 0x800: BG A, OBJ A, BG B, OBJ B */
@@ -71,7 +68,6 @@ typedef struct kj_ds_memory {
     const uint8_t *obj_vram_b; /* 0x20000 engine B OBJ view */
     const uint8_t *lcdc_vram;  /* 0xA4000 banks A..I in LCDC order */
     size_t io_size;
-    uint32_t player_rgb; /* lit billboard colour for tagged field-move sprites */
 } kj_ds_memory;
 
 const kj_ds_memory *kj_ds_get_memory(void);
@@ -150,7 +146,6 @@ typedef struct kj_g3_frame {
     const kj_g3_vertex *verts;
     const uint16_t *indices;
     const kj_g3_matrix *matrices;
-    const uint16_t *matrix_gids; /* frame-pool gid per matrices entry, 0xFFFF if none */
     const kj_g3_batch *batches;
     uint32_t vert_count;
     uint32_t index_count;
@@ -212,23 +207,14 @@ typedef struct kj_g3_frame {
 #define KJ_SCREEN_EASY_CHAT 23u
 #define KJ_SCREEN_NAMING 24u
 #define KJ_SCREEN_OTHER 25u /* a known application without an ID */
-/* Backlog scenes named in kohjoh/docs/widescreen-screens.md; port-side
- * classification and art hashes land in the ports after the next re-lock. */
-#define KJ_SCREEN_HALL_OF_FAME 26u
-#define KJ_SCREEN_MYSTERY_GIFT 27u
-#define KJ_SCREEN_POKE_WALKER 28u
-#define KJ_SCREEN_VOLTORB_FLIP 29u
-#define KJ_SCREEN_SAFARI 30u
-#define KJ_SCREEN_BERRY_POTS 31u
-#define KJ_SCREEN_COUNT 32u
+#define KJ_SCREEN_COUNT 26u
 
 /* Names of the IDs above, in order (logs and the wide_layouts.txt override). */
 #define KJ_SCREEN_NAMES_INIT                                                                       \
-    {"unknown",   "field",     "battle",     "title",       "intro",      "mainmenu", "oakspeech",  \
-     "party",     "summary",   "bag",        "pcbox",       "pokedex",    "pokegear", "gearmap",    \
-     "gearphone", "gearradio", "gearconfig", "trainercard", "signature",  "options",  "flymap",     \
-     "starter",   "credits",   "easychat",   "naming",      "other",      "halloffame",             \
-     "mysterygift", "pokewalker", "voltorbflip", "safari", "berrypots"}
+    {"unknown",   "field",     "battle",     "title",       "intro",     "mainmenu", "oakspeech",  \
+     "party",     "summary",   "bag",        "pcbox",       "pokedex",   "pokegear", "gearmap",    \
+     "gearphone", "gearradio", "gearconfig", "trainercard", "signature", "options",  "flymap",     \
+     "starter",   "credits",   "easychat",   "naming",      "other"}
 
 /* One wide-layout rule (issue #16; Unown's ss3ds_widelayouts.h rows).
  * Columns and lines are the DS's; the wide top screen shows DS columns
@@ -292,7 +278,6 @@ typedef struct kj_frame_input {
     const kj_g3_frame *g3;    /* NULL if no new 3D scene was swapped */
     uint32_t vblank_count;    /* DS V-blanks so far */
     uint32_t game_frame;      /* publishes so far */
-    bool fallback;            /* V-blank self-publish, not a game boundary */
     bool engine_a_on_top;     /* POWCNT1 bit 15 */
     kj_screen_state screen;   /* same generation as this frame's DS state */
     kj_frame_capture capture; /* latched display capture for this frame */
@@ -307,9 +292,7 @@ void kj_ctr_publish_frame(const kj_frame_input *in);
 /* Decide the next picture before game/geometry work starts. False skips
  * capture and publication together, never the simulation or DS tests.
  * `capture_armed`: a display capture is latched for that picture, which may
- * never be skipped. A port's optional 30 Hz picture cadence contributes only
- * on an established one-VBlank publish cadence and never overrides capture,
- * speed, lag, or the never-two-in-a-row rule. */
+ * never be skipped. */
 bool kj_ctr_capture_next_frame(bool capture_armed);
 
 /* Each emulated DS V-blank (the game's OS_Halt). Paces the game to the 3DS
@@ -370,9 +353,6 @@ void NitroPort_NoteProbeSince(unsigned slot, uint64_t t0);
 
 /* Game termination / reset requests. */
 void kj_ctr_terminate(void) __attribute__((noreturn));
-/* D3 soft reset: relaunch this title via APT chainload, preserving the
- * forwarder arguments; falls back to exit-to-HOME when APT is unavailable. */
-void kj_ctr_relaunch(void) __attribute__((noreturn));
 
 #ifdef __cplusplus
 }

@@ -43,56 +43,28 @@ static BOOL *sLoaded;
  * its answer until it changes). */
 static uint32_t sSerial;
 
-/* Release the previous overlay table and its copies, and leave the port in
- * the "no overlays" state. NitroPort_SetOverlays returns void (the header's
- * public API is outside this file), so failure propagates through
- * NitroPort_OverlayInfo / NitroPort_OverlayLoadImage returning FALSE, which
- * FS_LoadOverlayInfo / FS_LoadOverlayImageAsync report to the game's
- * LoadOverlayNoInit (src/poke_overlay.c:170-179). */
-static void clear_overlays(void) {
-    u32 i;
-    if (sInitialData != NULL && sOverlays != NULL) {
-        for (i = 0; i < sCount; i++) {
-            free(sInitialData[i]);
-        }
-    }
-    free(sInitialData);
-    free(sLoaded);
-    sInitialData = NULL;
-    sLoaded = NULL;
-    sOverlays = NULL;
-    sCount = 0;
-}
-
 void NitroPort_SetOverlays(const NitroPortOverlay *overlays, u32 count) {
     u32 i;
 
-    clear_overlays();
-    if (count == 0) {
-        __atomic_add_fetch(&sSerial, 1, __ATOMIC_RELEASE);
-        return;
-    }
+    free(sInitialData);
+    free(sLoaded);
     sOverlays = overlays;
     sCount = count;
-    sInitialData = calloc(count, sizeof(*sInitialData));
-    sLoaded = calloc(count, sizeof(*sLoaded));
+    sInitialData = calloc(count ? count : 1, sizeof(*sInitialData));
+    sLoaded = calloc(count ? count : 1, sizeof(*sLoaded));
     if (sInitialData == NULL || sLoaded == NULL) {
-        NitroPort_Unimplemented("overlay table allocation");
-        clear_overlays();
-        __atomic_add_fetch(&sSerial, 1, __ATOMIC_RELEASE);
-        return;
+        NitroPort_Log("[nitro] out of memory for the overlay table");
+        abort();
     }
     for (i = 0; i < count; i++) {
         const NitroPortOverlay *o = &overlays[i];
-        if (o->dataEnd > o->dataStart) {
-            size_t size = (size_t)(o->dataEnd - o->dataStart);
+        size_t size = (size_t)(o->dataEnd - o->dataStart);
 
+        if (size > 0) {
             sInitialData[i] = malloc(size);
             if (sInitialData[i] == NULL) {
-                NitroPort_Unimplemented("overlay data allocation");
-                clear_overlays();
-                __atomic_add_fetch(&sSerial, 1, __ATOMIC_RELEASE);
-                return;
+                NitroPort_Log("[nitro] out of memory for overlay %s's data", o->name);
+                abort();
             }
             memcpy(sInitialData[i], o->dataStart, size);
         }

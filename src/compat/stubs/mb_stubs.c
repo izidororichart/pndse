@@ -37,10 +37,6 @@
  * HGSS headers and lib/NitroSDK disagree about the types, and this file only
  * needs the DS-width integer types.
  *
- * Each call reports its name once through NitroPort_Unimplemented, so a
- * player who opens Download Play sees a single honest diagnostic instead of
- * silent no-ops.
- *
  * Linked into the program only (the port's app_sources), never into
  * libnitro.a: lib/NitroSDK/src/mb is real hardware code and must not be
  * reachable.
@@ -57,9 +53,6 @@ typedef int BOOL;
 
 #define FALSE 0
 
-/* Provided by port_log.c: logs once per name. */
-extern int NitroPort_Unimplemented(const char *what);
-
 /* The game passes FSFile pointers but only to these stand-ins; the type is
  * opaque here on purpose. */
 typedef struct FSFile FSFile;
@@ -71,7 +64,6 @@ typedef struct FSFile FSFile;
  * the parent never starts.
  */
 int MB_Init(void *work, void *user, u32 ggid, u32 tgid, u32 dmaNo) {
-    NitroPort_Unimplemented("MB_Init");
     (void)work;
     (void)user;
     (void)ggid;
@@ -85,7 +77,6 @@ int MB_Init(void *work, void *user, u32 ggid, u32 tgid, u32 dmaNo) {
  * nothing was set up, so there is nothing to tear down.
  */
 void MB_End(void) {
-    NitroPort_Unimplemented("MB_End");
 }
 
 /*
@@ -93,7 +84,6 @@ void MB_End(void) {
  * Stand-in: no beacons are sent and no children are accepted.
  */
 void MB_SetParentCommParam(u16 sendSize, u16 maxChildren) {
-    NitroPort_Unimplemented("MB_SetParentCommParam");
     (void)sendSize;
     (void)maxChildren;
 }
@@ -103,7 +93,6 @@ void MB_SetParentCommParam(u16 sendSize, u16 maxChildren) {
  * Stand-in: no child ever joins, so the callback is never stored or called.
  */
 void MB_CommSetParentStateCallback(void *callback) {
-    NitroPort_Unimplemented("MB_CommSetParentStateCallback");
     (void)callback;
 }
 
@@ -112,7 +101,6 @@ void MB_CommSetParentStateCallback(void *callback) {
  * channel. Returns 0 when the beacon started. Stand-in: non-zero failure.
  */
 int MB_StartParentFromIdle(u32 channel) {
-    NitroPort_Unimplemented("MB_StartParentFromIdle");
     (void)channel;
     return 1;
 }
@@ -122,7 +110,6 @@ int MB_StartParentFromIdle(u32 channel) {
  * can be sent to a child. Stand-in: 0, the caller's "nothing to send" value.
  */
 u32 MB_GetSegmentLength(FSFile *file) {
-    NitroPort_Unimplemented("MB_GetSegmentLength");
     (void)file;
     return 0;
 }
@@ -133,7 +120,6 @@ u32 MB_GetSegmentLength(FSFile *file) {
  * never written.
  */
 BOOL MB_ReadSegment(FSFile *file, void *buf, u32 len) {
-    NitroPort_Unimplemented("MB_ReadSegment");
     (void)file;
     (void)buf;
     (void)len;
@@ -146,7 +132,6 @@ BOOL MB_ReadSegment(FSFile *file, void *buf, u32 len) {
  * dereferenced.
  */
 BOOL MB_RegisterFile(const void *game, void *buf) {
-    NitroPort_Unimplemented("MB_RegisterFile");
     (void)game;
     (void)buf;
     return FALSE;
@@ -157,7 +142,6 @@ BOOL MB_RegisterFile(const void *game, void *buf) {
  * when the response was queued. Stand-in: FALSE; no request is answered.
  */
 BOOL MB_CommResponseRequest(u16 aid, u32 ack) {
-    NitroPort_Unimplemented("MB_CommResponseRequest");
     (void)aid;
     (void)ack;
     return FALSE;
@@ -167,7 +151,6 @@ BOOL MB_CommResponseRequest(u16 aid, u32 ack) {
  * Real DS call: disconnect one child by AID. Stand-in: no child is connected.
  */
 void MB_DisconnectChild(u16 aid) {
-    NitroPort_Unimplemented("MB_DisconnectChild");
     (void)aid;
 }
 
@@ -176,7 +159,6 @@ void MB_DisconnectChild(u16 aid) {
  * Stand-in: FALSE.
  */
 BOOL MB_CommIsBootable(u16 aid) {
-    NitroPort_Unimplemented("MB_CommIsBootable");
     (void)aid;
     return FALSE;
 }
@@ -187,7 +169,6 @@ BOOL MB_CommIsBootable(u16 aid) {
  * ready" (wifi_setup_share.c checks it before dereferencing).
  */
 void *MB_CommGetChildUser(u16 aid) {
-    NitroPort_Unimplemented("MB_CommGetChildUser");
     (void)aid;
     return NULL;
 }

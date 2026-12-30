@@ -32,28 +32,11 @@ typedef struct kj_port_desc {
     /* The battle's gauges move out to the wide screen's edges. */
     bool wide_battle_gauges;
 
-    /* Present one new picture per two one-VBlank publishes (30 Hz) when the
-     * game publishes at 60 Hz. Off by default: every publish may show. */
-    bool thirty_hz_pictures;
-
     /* 3DS side, optional (NULL: the port has none). `start` runs once the
      * SD folder is known. `draw_lower_screen` replaces the DS's lower screen
      * for a picture when it returns true. */
     void (*start)(const char *sd_root);
     bool (*draw_lower_screen)(const kj_frame_input *in, int engine);
-
-    /* Optional: decode this port's save and write its RTC offset in SECONDS
-     * (host wall clock minus the game's clock) to *out_seconds, returning
-     * true. Returns false when absent, unknown or undecodable. Called once
-     * at boot after the save path is installed; an unset hook freezes the
-     * RTC at the boot wall clock. */
-    bool (*save_rtc_offset)(int64_t *out_seconds);
-
-    /* Optional: called at the OS_Terminate seam, after NitroPort_CardFlush
-     * and before kj_ctr_terminate. A port that shows an in-game error screen
-     * stays in its own loop and never returns; returning falls through to the
-     * engine's normal terminate (teardown and exit). NULL: unchanged exit. */
-    void (*on_terminate)(void);
 } kj_port_desc;
 
 extern const kj_port_desc kj_port;

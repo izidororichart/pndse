@@ -12,7 +12,7 @@
 #include "diagnostics/log.h"
 #include "graphics/pica/offscreen.h"
 
-static kj_field_scale s_world_mode = KJ_FIELD_SCALE_LEGACY;
+static kj_field_scale s_world_mode = KJ_FIELD_SCALE_1X;
 
 #define DISPLAY_TRANSFER_FLAGS                                                                     \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) |               \
@@ -56,8 +56,8 @@ bool kj_targets_init(void) {
         if (kj_offscreen_init()) {
             s_world_mode = KJ_FIELD_SCALE_2X;
         } else {
-            kj_log("[gpu] 2x world allocation failed; falling back to legacy");
-            s_world_mode = KJ_FIELD_SCALE_LEGACY;
+            kj_log("[gpu] 2x world allocation failed; falling back to 1x");
+            s_world_mode = KJ_FIELD_SCALE_1X;
         }
     }
     /* The world fixup must use the ACTIVE world surface, not the physical

@@ -33,88 +33,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* Cross-boundary seams declared here so this side never pulls NitroSDK
- * headers (kj_bridge.h keeps the ABI boundary clean). The audio park/resume
- * declarations come from audio/audio.h above. */
-void kj_ds_force_publish(void);
-void NitroPort_CardFlush(void);
-void NitroPort_TimerClockRestore(void);
-
 /* The game thread is this one; DS stacks were sized for 16 KB of DTCM but
  * GCC code needs far more (hgss-3ds found 512 KB insufficient once). */
 u32 __stacksize__ = 1024 * 1024;
-
-/* One aptHook registration for the whole app. The hook only sets flags;
- * aptMainLoop runs it on this thread (ONEXIT on aptExit), so a plain volatile
- * word is enough to carry the events back into the V-blank. */
-enum {
-    APT_EVENT_SUSPEND = 1u << 0,
-    APT_EVENT_RESTORE = 1u << 1,
-    APT_EVENT_EXIT = 1u << 2,
-};
-static volatile u32 s_apt_events;
-static aptHookCookie s_apt_cookie;
-static int s_argc;
-static char **s_argv;
-
-static void apt_lifecycle_hook(APT_HookType hook, void *param) {
-    (void)param;
-    switch (hook) {
-    case APTHOOK_ONSUSPEND:
-    case APTHOOK_ONSLEEP:
-        s_apt_events |= APT_EVENT_SUSPEND;
-        break;
-    case APTHOOK_ONRESTORE:
-    case APTHOOK_ONWAKEUP:
-        s_apt_events |= APT_EVENT_RESTORE;
-        break;
-    case APTHOOK_ONEXIT:
-        /* ONEXIT fires after fsExit(): never touch files or services here. */
-        s_apt_events |= APT_EVENT_EXIT;
-        break;
-    default:
-        break;
-    }
-}
-
-/* Act on hook flags on the game thread, never in the hook. ONSUSPEND and
- * ONRESTORE can both be pending by the time aptMainLoop returns from HOME,
- * so the order here matters. */
-static void handle_apt_events(void) {
-    const u32 events = s_apt_events;
-
-    if (events == 0) {
-        return;
-    }
-    s_apt_events = 0;
-    if (events & APT_EVENT_SUSPEND) {
-        NitroPort_CardFlush();
-        kj_audio_park();
-    }
-    if (events & APT_EVENT_RESTORE) {
-        NitroPort_TimerClockRestore();
-        kj_input_clear();
-        kj_audio_resume();
-        kj_ds_force_publish();
-    }
-}
-
-/* gspWaitForVBlank() waits forever if a GSP V-blank event is missed. The
- * VBlank0 callback runs on libctru's existing GSP event thread (no new thread)
- * and signals a LightEvent we can wait on with a deadline. */
-#define GSP_VBLANK_TIMEOUT_NS 50000000LL /* ~3 display refreshes */
-#define GSP_VBLANK_MAX_WAITS 3u
-static LightEvent s_vblank_event;
-static u32 s_gsp_timeouts;
-
-static void vblank_callback(void *arg) {
-    (void)arg;
-    LightEvent_Signal(&s_vblank_event);
-}
-
-static bool wait_one_vblank_bounded(void) {
-    return LightEvent_WaitTimeout(&s_vblank_event, GSP_VBLANK_TIMEOUT_NS) == 0;
-}
 
 static bool s_closing;
 static u32 s_vblank_count;
@@ -161,30 +82,10 @@ static void fatal_screen(const char *title, const char *detail) {
         }
         gfxFlushBuffers();
         gfxSwapBuffers();
-        (void)wait_one_vblank_bounded();
+        gspWaitForVBlank();
     }
     gfxExit();
     exit(1);
-}
-
-/* Non-fatal bottom-screen console line in fatal_screen's pattern. The
- * renderer's first picture draws over it; consoleInit switches the bottom
- * screen to RGB565 and single buffering, so restore the gfxInitDefault
- * settings before any C3D work starts. */
-static void console_notice(const char *text) {
-    consoleInit(GFX_BOTTOM, NULL);
-    printf("\x1b[1;1H%s\n\n%s\n", kj_port.name, text);
-    gfxFlushBuffers();
-    gfxSwapBuffers();
-    (void)wait_one_vblank_bounded();
-    gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
-    gfxSetDoubleBuffering(GFX_BOTTOM, true);
-}
-
-/* K4 seam map: the pack is a slow SD read, so present a minimal loading
- * frame between gfxInitDefault() and kj_ds_open_pack(). */
-static void loading_screen(void) {
-    console_notice("Loading...");
 }
 
 /* Every game thread installs the crash handler (compat platform hook). */
@@ -208,7 +109,6 @@ bool kj_ctr_vblank(void) {
         s_closing = true;
         return false;
     }
-    handle_apt_events();
     kj_input_sample();
     if (kj_script_end() != 0 && s_vblank_count >= kj_script_end()) {
         kj_log("[script] end at V-blank %lu", (unsigned long)s_vblank_count);
@@ -235,15 +135,9 @@ bool kj_ctr_vblank(void) {
         real = real_vblanks();
     }
     if (real <= s_emulated) {
-        unsigned waits = 0;
-        while (real_vblanks() <= s_emulated && waits < GSP_VBLANK_MAX_WAITS) {
-            if (!wait_one_vblank_bounded()) {
-                ++s_gsp_timeouts;
-            }
-            ++waits;
+        while (real_vblanks() <= s_emulated) {
+            gspWaitForVBlank();
         }
-        /* On timeout, stop waiting: the tick proceeds and the resync
-         * threshold catches the schedule up if the display really stalled. */
     } else {
 #ifndef HGSS_PROFILE_OFF
         ++s_late_vblanks;
@@ -255,19 +149,14 @@ bool kj_ctr_vblank(void) {
     return true;
 }
 
-static void ctr_teardown(void) {
+void kj_ctr_terminate(void) {
+    kj_log("[app] terminating after %lu V-blanks%s", (unsigned long)s_vblank_count,
+           s_closing ? " (close requested)" : "");
     kj_audio_exit();
     kj_renderer_exit();
     kj_log_shutdown();
     romfsExit();
     gfxExit();
-}
-
-void kj_ctr_terminate(void) {
-    kj_log("[app] terminating after %lu V-blanks (%lu GSP wait timeouts)%s",
-           (unsigned long)s_vblank_count, (unsigned long)s_gsp_timeouts,
-           s_closing ? " (close requested)" : "");
-    ctr_teardown();
     exit(0);
 }
 
@@ -289,50 +178,11 @@ static void restore_forwarder_loader(int argc, char **argv) {
     }
 }
 
-/* D3 soft reset (APT CHAINLOAD). aptSetChainloaderToSelf() is libctru's
- * documented relaunch-to-self: on normal exit aptExit() performs
- * APT_PrepareToDoApplicationJump + APT_DoApplicationJump. hb:ldr keeps the
- * 3DSX target and argv, so the relaunched process gets the forwarder's
- * restore argument again; calling restore_forwarder_loader with the saved
- * argv here keeps the shared loader config consistent across the jump. */
-static bool ctr_apt_chainload_self(void) {
-    u64 program_id;
-    const Result r = APT_GetProgramID(&program_id);
-
-    if (R_FAILED(r)) {
-        kj_log("[app] soft reset: APT_GetProgramID failed (%08lx); exiting to HOME",
-               (unsigned long)r);
-        return false;
-    }
-    aptSetChainloaderToSelf();
-    kj_log("[app] soft reset: chainloading title %016llx", (unsigned long long)program_id);
-    return true;
-}
-
-void kj_ctr_relaunch(void) {
-    /* OS_ResetSystem reaches here on the game thread, never in the aptHook.
-     * Pending suspend/restore flags belong to the outgoing process; P1's
-     * suspend handling stays on the game thread and is untouched. */
-    s_apt_events = 0;
-    restore_forwarder_loader(s_argc, s_argv);
-    const bool chainload = ctr_apt_chainload_self();
-    kj_log("[app] soft reset%s", chainload ? "" : " (APT unavailable, exit to HOME)");
-    ctr_teardown();
-    exit(0);
-}
-
 int main(int argc, char **argv) {
-    s_argc = argc;
-    s_argv = argv;
     restore_forwarder_loader(argc, argv);
 
     /* O3DS baseline: run at 268 MHz without the L2 even on a New 3DS. */
     osSetSpeedupEnable(false);
-
-    /* Exactly one hook, registered before any long setup; HOME must work
-     * from the first frame onward. */
-    aptHook(&s_apt_cookie, apt_lifecycle_hook, NULL);
-    aptSetHomeAllowed(true);
 
     const kj_paths *paths = kj_paths_init();
     kj_log_init(paths->log_file);
@@ -350,11 +200,6 @@ int main(int argc, char **argv) {
     kj_crash_test_trigger();
 #endif
 
-/* Development-only SD input overrides: a stray script.txt on SD can drive
- * the pad, freeze at an end: mark, and turn off culling through debug:. The
- * shipping default is closed; only a build with KJ_DEV_BUILD loads either
- * file, so release builds never parse them. */
-#ifdef KJ_DEV_BUILD
     {
         char script[128];
         snprintf(script, sizeof(script), "%s/script.txt", paths->root);
@@ -362,7 +207,6 @@ int main(int argc, char **argv) {
         snprintf(script, sizeof(script), "%s/wide_layouts.txt", paths->root);
         kj_layout_override_load(script);
     }
-#endif
     {
         /* Read once, before any renderer state is created (Task 2). */
         char config[128];
@@ -377,9 +221,6 @@ int main(int argc, char **argv) {
     }
     gfxInitDefault();
     gfxSet3D(false);
-    LightEvent_Init(&s_vblank_event, RESET_ONESHOT);
-    gspSetEventCallback(GSPGPU_EVENT_VBlank0, vblank_callback, NULL, false);
-    loading_screen();
 
     const char *pack_error = kj_ds_open_pack(paths->pack_file, paths->manifest_file);
     if (pack_error != NULL) {
@@ -397,7 +238,6 @@ int main(int argc, char **argv) {
     kj_input_init();
     if (!kj_audio_init()) {
         kj_log("[app] audio unavailable (is the DSP firmware dumped?); continuing silent");
-        console_notice("Audio unavailable (is the DSP firmware dumped?); continuing silent.");
     }
     if (!kj_save_backend_init(paths)) {
         gfxExit();

@@ -350,8 +350,8 @@ done:
     if (!ok) {
         s_import_errno = errno;
     }
-    if (input != NULL && fclose(input) != 0) {
-        ok = false;
+    if (input != NULL) {
+        fclose(input);
     }
     free(bytes);
     free(backup);

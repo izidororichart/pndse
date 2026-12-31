@@ -990,9 +990,9 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
     int sx0 = (int)(c->target->offset_x);
     const kj_target *const display_target = c->target;
-    const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
-                                 c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
-                                 c->view == NULL && !c->capture;
+    const bool battle_pixel_ui =
+        c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+        c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL && !c->capture;
     kj_target battle_ui_target = *display_target;
     kj_target battle_dialog_target = battle_ui_target;
     kj_target battle_bg_target = battle_ui_target;
@@ -1104,8 +1104,13 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             }
             const bool battle_pixel_bg = battle_pixel_ui && (bg == 1 || bg == 2 || bg == 3);
             if (battle_pixel_bg) {
-                c->target = bg == 1 ? &battle_dialog_target
-                                    : bg == 3 ? &battle_bg_target : &battle_ui_target;
+                if (bg == 1) {
+                    c->target = &battle_dialog_target;
+                } else if (bg == 3) {
+                    c->target = &battle_bg_target;
+                } else {
+                    c->target = &battle_ui_target;
+                }
                 sx0 = (int)c->target->offset_x;
                 kj_g2d_restore_2d_state_mode(c, sx0, true);
             }

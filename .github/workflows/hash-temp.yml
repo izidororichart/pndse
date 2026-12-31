@@ -37,3 +37,5 @@ jobs:
           print("ENGINE_TREE_HASH=sha256:" + digest.hexdigest())
           print("ENGINE_TREE_FILES=" + str(len(entries)))
           PY
+
+# Trigger hash workflow after initial workflow registration.

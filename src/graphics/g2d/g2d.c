@@ -947,7 +947,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state(const kj_g2d_span *c, int sx0) {
+static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_canvas) {
     if (c->capture) {
         /* The capture viewport clips the drawn region; no screen scissor. */
         kj_gpu_scissor_off();
@@ -957,13 +957,20 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
             kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
         }
+    } else if (native_canvas) {
+        /* Battle UI uses a centred native 256x192 canvas. Text BG quads can
+         * still contain the extra columns emitted for a wide layout; clip
+         * every native layer and window mask to the actual DS canvas. */
+        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
+                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, 256),
+                       kj_g2d_phys_y(c->target, c->y1));
     } else if (c->nrows) {
         kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
                        kj_g2d_phys_y(c->target, c->y1));
     } else {
-        kj_gpu_scissor(c->target->width, sx0, (int)(c->y0 * c->target->scale),
-                       sx0 + (int)(256 * c->target->scale), (int)(c->y1 * c->target->scale));
+        kj_gpu_scissor(c->target->width, sx0, kj_g2d_phys_y(c->target, c->y0),
+                       sx0 + (int)(256 * c->target->scale), kj_g2d_phys_y(c->target, c->y1));
     }
     kj_gpu_use_program(c->capture ? KJ_PROGRAM_2D_CAP : KJ_PROGRAM_2D);
     kj_g2d_set_span_xform(c);
@@ -972,6 +979,10 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_AlphaTest(true, GPU_GREATER, 0);
     C3D_CullFace(GPU_CULL_NONE);
+}
+
+static void restore_2d_state(const kj_g2d_span *c, int sx0) {
+    restore_2d_state_mode(c, sx0, false);
 }
 
 /* A text BG under a wide layout: per band of lines with the same active
@@ -1024,7 +1035,17 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     kj_g2d_read_fx(c, &f);
     const uint32_t layers_on = (c->dispcnt >> 8) & 0x1Fu;
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
-    const int sx0 = (int)(c->target->offset_x);
+    int sx0 = (int)(c->target->offset_x);
+    const kj_target *const display_target = c->target;
+    const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                 c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                 c->view == NULL && !c->capture;
+    kj_target battle_ui_target = *display_target;
+    if (battle_pixel_ui) {
+        battle_ui_target.scale = 1.0f;
+        battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
+        battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+    }
 
     restore_2d_state(c, sx0);
     if (f.windows) {
@@ -1036,10 +1057,31 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             kj_g2d_blend_off();
             C3D_StencilTest(true, GPU_ALWAYS, 0x30, 0, 0x30);
             C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+            if (battle_pixel_ui) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state_mode(c, sx0, true);
+            }
             draw_quads(&pr->obj[8]);
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
+            }
+        }
+        if (battle_pixel_ui) {
+            c->target = &battle_ui_target;
+            sx0 = (int)battle_ui_target.offset_x;
+            restore_2d_state_mode(c, sx0, true);
         }
         kj_g2d_write_windows(c);
-        restore_2d_state(c, sx0);
+        if (battle_pixel_ui) {
+            c->target = display_target;
+            sx0 = (int)display_target->offset_x;
+            restore_2d_state(c, sx0);
+        } else {
+            restore_2d_state(c, sx0);
+        }
     }
     for (int p = 3; p >= 0; --p) {
         for (int bg = 3; bg >= 0; --bg) {
@@ -1062,6 +1104,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     /* SHIFT3D: the 3D picture moves on the target only; the
                      * DS matrices, viewport and box tests are untouched. */
                     kj_target shifted = *c->target;
+                    if (battle_pixel_ui) {
+                        /* The per-scene policy selects 1x for battle culling;
+                         * the PICA fixup must use that same world projection. */
+                        kj_world_view_init_display(&shifted.world, KJ_FIELD_SCALE_1X);
+                    }
                     if (c->nrows) {
                         const float dx = (float)kj_layout_shift3d(c->rows, c->nrows);
                         shifted.offset_x += dx * shifted.scale;
@@ -1092,9 +1139,15 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
-            if (c->nrows && pr->bg_text[bg]) {
+            const bool battle_pixel_bg = battle_pixel_ui && bg == 1;
+            if (battle_pixel_bg) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state_mode(c, sx0, true);
+            }
+            if (c->nrows && pr->bg_text[bg] && !battle_pixel_bg) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
-            } else if (c->nrows) {
+            } else if (c->nrows && !battle_pixel_bg) {
                 /* Affine and bitmap BGs keep the DS's 256 columns (no
                  * layout rule maps them yet: drawn unchanged). */
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
@@ -1114,7 +1167,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     restore_2d_state(c, sx0);
                 }
             }
-            if (pr->edge[bg].count != 0) {
+            if (!battle_pixel_bg && pr->edge[bg].count != 0) {
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                                kj_g2d_phys_y(c->target, c->y0),
                                kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1122,7 +1175,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->edge[bg], false);
                 restore_2d_state(c, sx0);
             }
-            if (pr->band[bg].count != 0 && kj_wideart_texture() != NULL) {
+            if (!battle_pixel_bg && pr->band[bg].count != 0 && kj_wideart_texture() != NULL) {
                 /* The bands lie outside the DS columns: open the scissor
                  * to the wide screen and sample the wide-art texture. */
                 kj_gpu_bind_texture(0, kj_wideart_texture());
@@ -1137,8 +1190,18 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->band[bg], false);
                 restore_2d_state(c, sx0);
             }
+            if (battle_pixel_bg) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
+            }
         }
         if (pr->obj_ok) {
+            if (battle_pixel_ui) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state_mode(c, sx0, true);
+            }
             if (c->field_player) {
                 /* One fifth of the interface scale is exactly 1/4 pixel.
                  * A mixed OBJ list keeps its original stencil and depth order. */
@@ -1150,6 +1213,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
             if (c->field_player) {
                 kj_g2d_set_span_xform(c);
+            }
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
             }
         }
     }
@@ -1196,10 +1264,10 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
                          memchr(mem->oam_wide_dx + engine * 128, KJ_OBJ_FIELD_PLAYER, 128);
         const kj_layout_row *rows = in->screen.rows[engine];
         uint32_t n = in->screen.row_count[engine];
-        bool overridden = kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
-        c.battle_obj_anchors = kj_port.wide_battle_gauges && !overridden && engine == 0 &&
-                               in->screen.screen_id == KJ_SCREEN_BATTLE &&
-                               !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT);
+        (void)kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
+        /* Battle OBJs stay at original DS OAM coordinates inside the native
+         * 256x192 canvas; wide HP-gauge anchors would push them outside it. */
+        c.battle_obj_anchors = false;
         if (rows != NULL && n > 0 && !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT)) {
             c.rows = rows;
             c.nrows = n < KJ_LAYOUT_MAX_ROWS ? n : KJ_LAYOUT_MAX_ROWS;

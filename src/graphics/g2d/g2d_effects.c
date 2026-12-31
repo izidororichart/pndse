@@ -20,10 +20,11 @@
 
 void kj_g2d_set_xform_x(const kj_target *t, float k, float add) {
     /* clip.x = 1 - y_phys/120 ; clip.y = 1 - x_phys/(w/2)
-     * y_phys = y * scale ; x_phys = x' * scale + offset */
+     * y_phys = y * scale + offset_y ; x_phys = x' * scale + offset_x */
     const float half_w = t->width / 2.0f;
-    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), -t->scale / 120.0f, 1.0f,
-                  -t->scale * k / half_w, 1.0f - (t->offset_x + t->scale * add) / half_w);
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), -t->scale / 120.0f,
+                  1.0f - t->offset_y / 120.0f, -t->scale * k / half_w,
+                  1.0f - (t->offset_x + t->scale * add) / half_w);
     C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(),
                   1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT),
                   -1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT), 0.0f, 1.0f);
@@ -66,7 +67,7 @@ int kj_g2d_phys_x(const kj_target *t, int x) {
 }
 
 int kj_g2d_phys_y(const kj_target *t, int y) {
-    return (int)lroundf((float)y * t->scale);
+    return (int)lroundf(t->offset_y + (float)y * t->scale);
 }
 
 void kj_g2d_read_fx(const kj_g2d_span *c, kj_g2d_fx *f) {
@@ -142,6 +143,9 @@ void kj_g2d_open_wide_3d_scissor(const kj_g2d_span *c) {
 }
 
 void kj_g2d_write_windows(const kj_g2d_span *c) {
+    const bool battle_native_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                  c->view == NULL && !c->capture;
     kj_gpu_tev_vertex_color();
     C3D_DepthTest(false, GPU_ALWAYS, 0); /* stencil only: no colour or depth writes */
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
@@ -183,8 +187,10 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
          * the Fly cut-in (field_move_cut_in.c) opens WIN0 from 254 to 255
          * and leaves only DS column 255 outside, a one-pixel edge column on
          * the DS that would otherwise become a strip of field mid-picture. */
-        kj_g2d_open_wide_3d_scissor(c);
-        if (c->nrows || wide_3d(c) || c->edge_stretch) {
+        if (!battle_native_ui) {
+            kj_g2d_open_wide_3d_scissor(c);
+        }
+        if (!battle_native_ui && (c->nrows || wide_3d(c) || c->edge_stretch)) {
             const int n = nx;
             for (int i = 0; i < n; ++i) {
                 if (xs[i][0] >= xs[i][1]) {

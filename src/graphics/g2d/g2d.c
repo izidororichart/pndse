@@ -919,18 +919,6 @@ static void take_span_rows(prepared *pr, const prepared *whole, int y0, int y1) 
     }
 }
 
-/* The physical rows a view draws DS lines [y0, y1) into; false if none. */
-static bool view_rows(const kj_g2d_view *v, int y0, int y1, int *top, int *bottom) {
-    *top = (int)((float)y0 * v->sy + v->oy);
-    *bottom = (int)((float)y1 * v->sy + v->oy);
-    if (*top < v->clip_y0) {
-        *top = v->clip_y0;
-    }
-    if (*bottom > v->clip_y1) {
-        *bottom = v->clip_y1;
-    }
-    return *top < *bottom;
-}
 
 /* Bind a bitmap BG's texture with its own wrap mode and texel size. */
 static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) {
@@ -947,41 +935,9 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
-    if (c->capture) {
-        /* The capture viewport clips the drawn region; no screen scissor. */
-        kj_gpu_scissor_off();
-    } else if (c->view != NULL) {
-        int top, bottom;
-        /* Spans with no rows are skipped before they are drawn. */
-        if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
-            kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
-        }
-    } else if (full_width) {
-        /* Battle UI may place HP boxes and dialogue borders at physical edges. */
-        kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
-                       c->target->width, kj_g2d_phys_y(c->target, c->y1));
-    } else if (c->nrows) {
-        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
-                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
-                       kj_g2d_phys_y(c->target, c->y1));
-    } else {
-        kj_gpu_scissor(c->target->width, sx0, kj_g2d_phys_y(c->target, c->y0),
-                       sx0 + (int)(256 * c->target->scale), kj_g2d_phys_y(c->target, c->y1));
-    }
-    kj_gpu_use_program(c->capture ? KJ_PROGRAM_2D_CAP : KJ_PROGRAM_2D);
-    kj_g2d_set_span_xform(c);
-    kj_gpu_bind_texture(0, kj_atlas_texture());
-    kj_gpu_tev_texture_modulate();
-    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-    C3D_AlphaTest(true, GPU_GREATER, 0);
-    C3D_CullFace(GPU_CULL_NONE);
-}
-
 static void restore_2d_state(const kj_g2d_span *c, int sx0) {
-    restore_2d_state_mode(c, sx0, false);
+    kj_g2d_kj_g2d_restore_2d_state_mode(c, sx0, false);
 }
-
 /* A text BG under a wide layout: per band of lines with the same active
  * rows, its quads once per segment, translated or stretched under the
  * segment's scissor (layout.c). */
@@ -1068,7 +1024,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (battle_pixel_ui) {
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
-                restore_2d_state_mode(c, sx0, true);
+                kj_g2d_restore_2d_state_mode(c, sx0, true);
             }
             draw_quads(&pr->obj[8]);
             if (battle_pixel_ui) {
@@ -1080,7 +1036,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
         if (battle_pixel_ui) {
             c->target = &battle_ui_target;
             sx0 = (int)battle_ui_target.offset_x;
-            restore_2d_state_mode(c, sx0, true);
+            kj_g2d_restore_2d_state_mode(c, sx0, true);
         }
         kj_g2d_write_windows(c);
         if (battle_pixel_ui) {
@@ -1151,7 +1107,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 c->target = bg == 1 ? &battle_dialog_target
                                     : bg == 3 ? &battle_bg_target : &battle_ui_target;
                 sx0 = (int)c->target->offset_x;
-                restore_2d_state_mode(c, sx0, true);
+                kj_g2d_restore_2d_state_mode(c, sx0, true);
             }
             if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
@@ -1208,7 +1164,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (battle_pixel_ui) {
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
-                restore_2d_state_mode(c, sx0, true);
+                kj_g2d_restore_2d_state_mode(c, sx0, true);
             }
             if (c->field_player) {
                 /* One fifth of the interface scale is exactly 1/4 pixel.
@@ -1398,7 +1354,7 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
             c.regs = in->lines.active ? in->lines.regs[engine][y0] : io;
             c.dispcnt = r32(c.regs, 0);
             int top, bottom;
-            if (view != NULL && !view_rows(view, y0, y1, &top, &bottom)) {
+            if (view != NULL && !kj_g2d_view_rows(view, y0, y1, &top, &bottom)) {
                 y0 = y1; /* an empty scissor would be a disabled one */
                 continue;
             }
@@ -1452,7 +1408,7 @@ void kj_screen_draw_view(int screen, int engine, const kj_frame_input *in,
     v.clip_x1 = v.clip_x1 > t->width ? t->width : v.clip_x1;
     v.clip_y1 = v.clip_y1 > 240 ? 240 : v.clip_y1;
     int top, bottom;
-    if (v.clip_x0 >= v.clip_x1 || !view_rows(&v, 0, 192, &top, &bottom)) {
+    if (v.clip_x0 >= v.clip_x1 || !kj_g2d_view_rows(&v, 0, 192, &top, &bottom)) {
         return;
     }
     screen_draw(screen, engine, in, &v);

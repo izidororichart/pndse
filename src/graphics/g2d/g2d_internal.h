@@ -258,6 +258,8 @@ void kj_g2d_set_span_xform(const kj_g2d_span *c);
 void kj_g2d_view_clear(const kj_g2d_span *c, uint32_t rgba, uint8_t stencil);
 int kj_g2d_phys_x(const kj_target *t, int x);
 int kj_g2d_phys_y(const kj_target *t, int y);
+bool kj_g2d_view_rows(const kj_g2d_view *v, int y0, int y1, int *top, int *bottom);
+void kj_g2d_restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width);
 void kj_g2d_read_fx(const kj_g2d_span *c, kj_g2d_fx *f);
 uint8_t kj_g2d_bg0_window_on(const kj_g2d_fx *f);
 /* The 3D layer's rear plane (CLEAR_COLOR) at BG0 priority (g2d_effects.c). */

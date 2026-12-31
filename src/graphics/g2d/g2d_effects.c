@@ -69,6 +69,19 @@ int kj_g2d_phys_y(const kj_target *t, int y) {
     return (int)lroundf((float)y * t->scale);
 }
 
+/* Physical output rows for a view span; false when the clip is empty. */
+bool kj_g2d_view_rows(const kj_g2d_view *v, int y0, int y1, int *top, int *bottom) {
+    *top = (int)((float)y0 * v->sy + v->oy);
+    *bottom = (int)((float)y1 * v->sy + v->oy);
+    if (*top < v->clip_y0) {
+        *top = v->clip_y0;
+    }
+    if (*bottom > v->clip_y1) {
+        *bottom = v->clip_y1;
+    }
+    return *top < *bottom;
+}
+
 void kj_g2d_read_fx(const kj_g2d_span *c, kj_g2d_fx *f) {
     f->bldcnt = r16(c->regs, 0x50);
     f->mode = (f->bldcnt >> 6) & 3;
@@ -139,6 +152,35 @@ void kj_g2d_open_wide_3d_scissor(const kj_g2d_span *c) {
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
                        kj_g2d_phys_y(c->target, c->y1));
     }
+}
+
+void kj_g2d_restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
+    if (c->capture) {
+        kj_gpu_scissor_off();
+    } else if (c->view != NULL) {
+        int top, bottom;
+        if (kj_g2d_view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
+            kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
+        }
+    } else if (full_width) {
+        const int top = kj_g2d_phys_y(c->target, c->y0);
+        const int bottom = kj_g2d_phys_y(c->target, c->y1);
+        kj_gpu_scissor(c->target->width, 0, top, c->target->width, bottom);
+    } else if (c->nrows) {
+        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
+                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
+                       kj_g2d_phys_y(c->target, c->y1));
+    } else {
+        kj_gpu_scissor(c->target->width, sx0, kj_g2d_phys_y(c->target, c->y0),
+                       sx0 + (int)(256 * c->target->scale), kj_g2d_phys_y(c->target, c->y1));
+    }
+    kj_gpu_use_program(c->capture ? KJ_PROGRAM_2D_CAP : KJ_PROGRAM_2D);
+    kj_g2d_set_span_xform(c);
+    kj_gpu_bind_texture(0, kj_atlas_texture());
+    kj_gpu_tev_texture_modulate();
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C3D_AlphaTest(true, GPU_GREATER, 0);
+    C3D_CullFace(GPU_CULL_NONE);
 }
 
 void kj_g2d_write_windows(const kj_g2d_span *c) {

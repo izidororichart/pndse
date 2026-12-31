@@ -1,0 +1,53 @@
+name: Temporary engine tree hash
+on:
+  push:
+    branches:
+      - v0.1.2-battle-1x
+jobs:
+  engine-tree-hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Calculate engine-sync tree hash
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import io
+          import os
+          import pathlib
+          import subprocess
+          import tarfile
+          import tempfile
+
+          omitted = {"tests", ".github", ".gitignore", "xtask.toml"}
+          archive = subprocess.check_output(["git", "archive", "--format=tar", "HEAD"])
+          with tempfile.TemporaryDirectory() as temporary:
+              with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+                  members = [m for m in tar.getmembers()
+                             if m.name.split("/", 1)[0] not in omitted]
+                  tar.extractall(temporary, members=members, filter="data")
+              root = pathlib.Path(temporary)
+              ignored = {"build", "__pycache__"}
+              entries = []
+              for parent, subdirs, names in os.walk(root):
+                  subdirs[:] = [d for d in subdirs if d not in ignored]
+                  links = [d for d in subdirs if os.path.islink(os.path.join(parent, d))]
+                  subdirs[:] = [d for d in subdirs if d not in links]
+                  for name in names + links:
+                      path = pathlib.Path(parent, name)
+                      relative = path.relative_to(root).as_posix()
+                      if path.is_symlink():
+                          data = b"link:" + os.fsencode(os.readlink(path))
+                      else:
+                          data = b"file:" + path.read_bytes()
+                      entries.append((relative, data))
+              digest = hashlib.sha256()
+              for relative, data in sorted(entries):
+                  digest.update(f"{relative}\0{len(data)}\0".encode())
+                  digest.update(data)
+              print(f"ENGINE_TREE_HASH={digest.hexdigest()}")
+              print(f"ENGINE_TREE_FILES={len(entries)}")
+          PY

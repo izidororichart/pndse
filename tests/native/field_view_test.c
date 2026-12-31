@@ -54,10 +54,14 @@ int main(void) {
     assert(v->effective_mode == KJ_FIELD_VIEW_1X);
     assert(v->view_generation > gen_field);
 
-    /* Battles never inherit field scaling, even mid-transition. */
+    /* Battles always use 1x, even when field scaling is 1x or legacy. */
     kj_field_view_set_scene(KJ_SCREEN_BATTLE, 13);
     v = kj_field_view_current();
-    assert(v->effective_mode == KJ_FIELD_VIEW_LEGACY);
+    assert(!v->upper_field && v->effective_mode == KJ_FIELD_VIEW_1X);
+    close(v->surface_w, 400.0f);
+    close(v->surface_h, 240.0f);
+    close(v->offset_x, 72.0f);
+    close(v->offset_y, 24.0f);
 
     /* 2x uses the 200x120 view and the tighter derived clip bounds. */
     kj_field_view_configure(KJ_FIELD_VIEW_2X, KJ_FIELD_VIEW_2X);
@@ -70,6 +74,18 @@ int main(void) {
     close(v->vis_y0, 36.0f);
     close(v->clip_hx, 0.78125f);
     close(v->clip_hy, 0.625f);
+
+    /* A field configured for 2x must not change the battle's fixed 1x. */
+    const uint32_t gen_2x = v->view_generation;
+    kj_field_view_set_scene(KJ_SCREEN_BAG, 15);
+    v = kj_field_view_current();
+    assert(!v->upper_field && v->effective_mode == KJ_FIELD_VIEW_LEGACY);
+    kj_field_view_set_scene(KJ_SCREEN_BATTLE, 16);
+    v = kj_field_view_current();
+    assert(!v->upper_field && v->effective_mode == KJ_FIELD_VIEW_1X);
+    assert(v->view_generation > gen_2x);
+    close(v->surface_w, 400.0f);
+    close(v->surface_h, 240.0f);
 
     /* The diagnostic switch affects only visibility culling. */
     assert(kj_field_view_vis_cull_enabled());

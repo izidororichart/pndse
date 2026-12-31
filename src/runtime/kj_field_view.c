@@ -65,8 +65,13 @@ void kj_field_view_configure(uint32_t requested, uint32_t configured) {
 }
 
 void kj_field_view_set_scene(uint32_t screen_id, uint32_t generation) {
+    /* Battles use the native 1x world projection regardless of the field
+     * scaling preference. The configured mode remains exclusive to the
+     * resolved field overlay; menus and other scenes keep legacy projection. */
     const uint32_t new_mode =
-        screen_id == KJ_SCREEN_FIELD ? s_view.configured_mode : KJ_FIELD_VIEW_LEGACY;
+        screen_id == KJ_SCREEN_BATTLE ? KJ_FIELD_VIEW_1X
+        : screen_id == KJ_SCREEN_FIELD ? s_view.configured_mode
+                                       : KJ_FIELD_VIEW_LEGACY;
     const bool mode_changed = new_mode != s_view.effective_mode;
     if (mode_changed) {
         ++s_view_generation; /* invalidate projection-keyed caches */

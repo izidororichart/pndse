@@ -45,3 +45,5 @@ jobs:
           PY
 
 # Trigger hash calculation after workflow registration.
+
+# Re-run formatter verification on the current renderer commit.

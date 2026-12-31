@@ -981,7 +981,7 @@ static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_can
     C3D_CullFace(GPU_CULL_NONE);
 }
 
-static void restore_2d_state(const kj_g2d_span *c, int sx0) {
+static __attribute__((noinline)) void restore_2d_state(const kj_g2d_span *c, int sx0) {
     restore_2d_state_mode(c, sx0, false);
 }
 

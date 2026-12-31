@@ -1201,6 +1201,13 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state_mode(c, sx0, true);
+                if (c->battle_obj_anchors) {
+                    /* Tagged HP gauges may extend into the side margins.
+                     * Untagged OBJs are still culled to DS columns in g2d_layers.c. */
+                    kj_gpu_scissor(c->target->width, 0,
+                                   kj_g2d_phys_y(c->target, c->y0), c->target->width,
+                                   kj_g2d_phys_y(c->target, c->y1));
+                }
             }
             if (c->field_player) {
                 /* One fifth of the interface scale is exactly 1/4 pixel.
@@ -1267,7 +1274,9 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
         (void)kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
         /* Battle OBJs stay at original DS OAM coordinates inside the native
          * 256x192 canvas; wide HP-gauge anchors would push them outside it. */
-        c.battle_obj_anchors = false;
+        /* Only game-tagged HP gauges may leave the native battle canvas. */
+        c.battle_obj_anchors = in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                              kj_port.wide_battle_gauges && mem->oam_wide_dx != NULL;
         if (rows != NULL && n > 0 && !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT)) {
             c.rows = rows;
             c.nrows = n < KJ_LAYOUT_MAX_ROWS ? n : KJ_LAYOUT_MAX_ROWS;

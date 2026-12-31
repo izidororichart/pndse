@@ -695,16 +695,22 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
         }
         int x_lo = 0, x_hi = 256;
         if (c->nrows) {
-            /* OBJS rows move a sprite by its middle; the wide screen shows
-             * DS columns -32..287. OAM itself is never rewritten. */
+            /* OAM offsets are recorded per entry but belong to the game sprite:
+             * every piece of an HP gauge receives the same dx. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
-                x += dx == KJ_OBJ_FIELD_PLAYER ? 0 : dx;
+                if (dx != KJ_OBJ_FIELD_PLAYER) {
+                    x += dx;
+                    if (dx != 0) {
+                        x_lo = KJ_LAYOUT_LEFT;
+                        x_hi = KJ_LAYOUT_RIGHT;
+                    }
+                }
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
+                x_lo = KJ_LAYOUT_LEFT;
+                x_hi = KJ_LAYOUT_RIGHT;
             }
-            x_lo = KJ_LAYOUT_LEFT;
-            x_hi = KJ_LAYOUT_RIGHT;
         }
         const bool player = c->field_player && prio >= 0 &&
                             c->in->mem->oam_wide_dx[c->engine * 128 + i] == KJ_OBJ_FIELD_PLAYER;

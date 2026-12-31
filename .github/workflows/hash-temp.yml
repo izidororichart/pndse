@@ -7,6 +7,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          python3 -m venv /tmp/clang-format
+          /tmp/clang-format/bin/pip install clang-format==18.1.8
+      - name: Print exact formatting changes
+        run: |
+          /tmp/clang-format/bin/clang-format -i src/graphics/g2d/g2d.c src/graphics/g2d/g2d_effects.c
+          git diff --unified=3 -- src/graphics/g2d/g2d.c src/graphics/g2d/g2d_effects.c
       - name: Compute engine tree hash
         shell: bash
         run: |

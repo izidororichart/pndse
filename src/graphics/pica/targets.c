@@ -42,11 +42,15 @@ bool kj_targets_init(void) {
     s_targets[0].width = 400;
     s_targets[0].height = 240;
     s_targets[0].scale = 1.25f;
-    s_targets[0].offset_x = 40.0f; /* interface mapping, DS x 0..256 -> 40..360 */
+    s_targets[0].scale_y = 1.25f;
+    s_targets[0].offset_x = 40.0f;
+    s_targets[0].offset_y = 0.0f; /* interface mapping, DS x 0..256 -> 40..360 */
     s_targets[1].width = 320;
     s_targets[1].height = 240;
     s_targets[1].scale = 1.25f;
+    s_targets[1].scale_y = 1.25f;
     s_targets[1].offset_x = 0.0f;
+    s_targets[1].offset_y = 0.0f;
 
     /* Interface projection is unchanged in all three modes. The world
      * projection is selected once here; 2x needs an offscreen surface that

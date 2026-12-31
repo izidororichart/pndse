@@ -699,12 +699,18 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
              * DS columns -32..287. OAM itself is never rewritten. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
-                x += dx == KJ_OBJ_FIELD_PLAYER ? 0 : dx;
+                if (dx != 0 && dx != KJ_OBJ_FIELD_PLAYER) {
+                    /* Keep the HP box at the same physical x position after
+                     * switching from the legacy 1.25x map to native 1x. */
+                    const float old_x = c->target->offset_x + c->target->scale * (x + dx);
+                    const float native_offset = (c->target->width - 256.0f) * 0.5f;
+                    x = (int)lroundf(old_x - native_offset);
+                }
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
             }
-            x_lo = KJ_LAYOUT_LEFT;
-            x_hi = KJ_LAYOUT_RIGHT;
+            x_lo = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_LEFT : KJ_LAYOUT_LEFT;
+            x_hi = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_RIGHT : KJ_LAYOUT_RIGHT;
         }
         const bool player = c->field_player && prio >= 0 &&
                             c->in->mem->oam_wide_dx[c->engine * 128 + i] == KJ_OBJ_FIELD_PLAYER;

@@ -13,6 +13,9 @@
 
 #define KJ_LAYOUT_LEFT (-32)
 #define KJ_LAYOUT_RIGHT 288
+/* Battle OBJ anchors span the entire physical top screen at native 1x. */
+#define KJ_LAYOUT_BATTLE_LEFT (-72)
+#define KJ_LAYOUT_BATTLE_RIGHT 328
 /* Text BG quads are emitted for screen columns [-64, 320) while a layout
  * is active, so every source column a segment names exists. */
 #define KJ_LAYOUT_SRC_LO (-64)

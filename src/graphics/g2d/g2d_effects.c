@@ -184,9 +184,9 @@ void kj_g2d_restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width
 }
 
 void kj_g2d_write_windows(const kj_g2d_span *c) {
-    const bool battle_native_ui =
-        c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
-        c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL && !c->capture;
+    const bool battle_native_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL &&
+                                  !c->capture;
     kj_gpu_tev_vertex_color();
     C3D_DepthTest(false, GPU_ALWAYS, 0); /* stencil only: no colour or depth writes */
     C3D_AlphaTest(false, GPU_ALWAYS, 0);

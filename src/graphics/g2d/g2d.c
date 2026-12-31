@@ -919,7 +919,6 @@ static void take_span_rows(prepared *pr, const prepared *whole, int y0, int y1) 
     }
 }
 
-
 /* Bind a bitmap BG's texture with its own wrap mode and texel size. */
 static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) {
     C3D_Tex *tex = pr->bg_tex[bg];
@@ -990,9 +989,9 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
     int sx0 = (int)(c->target->offset_x);
     const kj_target *const display_target = c->target;
-    const bool battle_pixel_ui =
-        c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
-        c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL && !c->capture;
+    const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                 c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL &&
+                                 !c->capture;
     kj_target battle_ui_target = *display_target;
     kj_target battle_dialog_target = battle_ui_target;
     kj_target battle_bg_target = battle_ui_target;

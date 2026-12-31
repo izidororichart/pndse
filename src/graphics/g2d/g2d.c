@@ -935,7 +935,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
 }
 
 static void restore_2d_state(const kj_g2d_span *c, int sx0) {
-    kj_g2d_kj_g2d_restore_2d_state_mode(c, sx0, false);
+    kj_g2d_restore_2d_state_mode(c, sx0, false);
 }
 /* A text BG under a wide layout: per band of lines with the same active
  * rows, its quads once per segment, translated or stretched under the

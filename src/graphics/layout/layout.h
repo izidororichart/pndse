@@ -13,10 +13,14 @@
 
 #define KJ_LAYOUT_LEFT (-32)
 #define KJ_LAYOUT_RIGHT 288
-/* Text BG quads are emitted for screen columns [-64, 320) while a layout
- * is active, so every source column a segment names exists. */
-#define KJ_LAYOUT_SRC_LO (-64)
-#define KJ_LAYOUT_SRC_HI 320
+/* The battle HUD is drawn at native 1x across the full 400-pixel top screen. */
+#define KJ_LAYOUT_BATTLE_LEFT (-72)
+#define KJ_LAYOUT_BATTLE_RIGHT 328
+/* Text BG quads cover both the regular layout and the battle canvas, with
+ * room for the game's small horizontal scroll adjustments. */
+#define KJ_LAYOUT_SRC_LO (-80)
+#define KJ_LAYOUT_SRC_HI 336
+#define KJ_LAYOUT_MAX_COLS (KJ_LAYOUT_BATTLE_RIGHT - KJ_LAYOUT_BATTLE_LEFT)
 #define KJ_LAYOUT_MAX_SEGS 32
 
 /* Wide columns [s0, s1) show source screen columns: stretch = 0, sx + (s -
@@ -43,6 +47,10 @@ uint32_t kj_layout_active(const kj_layout_row *rows, uint32_t n, const kj_layout
  * maps scrolled far) or the segments overflowed. */
 int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
                        const kj_layout_bg *bg, kj_layout_seg *out, bool *unsupported);
+/* The same mapping over a caller-selected logical screen-column interval. */
+int kj_layout_segments_range(const kj_layout_row *rows, uint32_t n, uint32_t active,
+                             const kj_layout_bg *bg, int left, int right,
+                             kj_layout_seg *out, bool *unsupported);
 
 /* The x move of an OBJ whose middle is (cx, cy), from the OBJS rows. */
 int kj_layout_obj_dx(const kj_layout_row *rows, uint32_t n, int cx, int cy);

@@ -701,15 +701,12 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
                 if (dx != KJ_OBJ_FIELD_PLAYER) {
                     x += dx;
-                    if (dx != 0 && c->target->scale > 0.0f) {
-                        /* Shifted gauges can use the full physical screen width,
-                         * not just the legacy -32..288 layout interval. Convert
-                         * the target's physical edges back into DS coordinates. */
-                        x_lo = (int)floorf(-c->target->offset_x / c->target->scale);
-                        x_hi = (int)ceilf(((float)c->target->width - c->target->offset_x) /
-                                          c->target->scale);
-                    }
                 }
+                /* The battle canvas is 1x and centred on the 400-pixel top
+                 * target. All battle OBJs, including terrain platforms, may
+                 * therefore extend through its full logical [-72, 328) range. */
+                x_lo = KJ_LAYOUT_BATTLE_LEFT;
+                x_hi = KJ_LAYOUT_BATTLE_RIGHT;
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
                 x_lo = KJ_LAYOUT_LEFT;

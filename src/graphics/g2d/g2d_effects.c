@@ -187,17 +187,24 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
          * the Fly cut-in (field_move_cut_in.c) opens WIN0 from 254 to 255
          * and leaves only DS column 255 outside, a one-pixel edge column on
          * the DS that would otherwise become a strip of field mid-picture. */
-        if (!battle_native_ui) {
+        if (battle_native_ui) {
+            /* Battle's native 1x canvas uses [-72, 328), so window masks
+             * must cover its horizontal side extensions as well. */
+            kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
+                           c->target->width, kj_g2d_phys_y(c->target, c->y1));
+        } else {
             kj_g2d_open_wide_3d_scissor(c);
         }
-        if (!battle_native_ui && (c->nrows || wide_3d(c) || c->edge_stretch)) {
+        if (battle_native_ui || c->nrows || wide_3d(c) || c->edge_stretch) {
+            const int wide_left = battle_native_ui ? KJ_LAYOUT_BATTLE_LEFT : -64;
+            const int wide_right = battle_native_ui ? KJ_LAYOUT_BATTLE_RIGHT : 320;
             const int n = nx;
             for (int i = 0; i < n; ++i) {
                 if (xs[i][0] >= xs[i][1]) {
                     continue;
                 }
                 if (xs[i][0] == 0) {
-                    xs[nx][0] = -64;
+                    xs[nx][0] = wide_left;
                     xs[nx++][1] = 0;
                 }
                 if (xs[i][1] >= 255) {
@@ -205,7 +212,7 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
                      * sits mid-picture, so close the seam with the side. */
                     xs[i][1] = 256;
                     xs[nx][0] = 256;
-                    xs[nx++][1] = 320;
+                    xs[nx++][1] = wide_right;
                 }
             }
 #ifndef HGSS_PROFILE_OFF

@@ -947,7 +947,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_canvas) {
+static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
     if (c->capture) {
         /* The capture viewport clips the drawn region; no screen scissor. */
         kj_gpu_scissor_off();
@@ -957,13 +957,10 @@ static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_can
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
             kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
         }
-    } else if (native_canvas) {
-        /* Battle UI uses a centred native 256x192 canvas. Text BG quads can
-         * still contain the extra columns emitted for a wide layout; clip
-         * every native layer and window mask to the actual DS canvas. */
-        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
-                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, 256),
-                       kj_g2d_phys_y(c->target, c->y1));
+    } else if (full_width) {
+        /* Battle UI and its outer frame span the full physical top target. */
+        kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
+                       c->target->width, kj_g2d_phys_y(c->target, c->y1));
     } else if (c->nrows) {
         kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1005,7 +1002,14 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
         }
         kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
         bool unsupported;
-        const int n = kj_layout_segments(c->rows, c->nrows, act, &g, seg, &unsupported);
+        const bool battle_native_canvas =
+            c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+            c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->target->scale == 1.0f;
+        const int n = battle_native_canvas
+                          ? kj_layout_segments_range(c->rows, c->nrows, act, &g,
+                                                     KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
+                                                     seg, &unsupported)
+                          : kj_layout_segments(c->rows, c->nrows, act, &g, seg, &unsupported);
 #ifndef HGSS_PROFILE_OFF
         kj_g2d_counters.unsupported_modes += unsupported ? 1u : 0u;
         kj_g2d_counters.layout_segments += (uint32_t)n;
@@ -1028,6 +1032,34 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
     }
     kj_g2d_set_xform(t);
     restore_2d_state(c, (int)t->offset_x);
+}
+
+/* BG1's final 14 pixels lie below the DS viewport after the requested
+ * dialogue-box shift. Decode that short strip natively, then paint the
+ * remaining 10 physical rows black at the bottom of the 240-pixel target. */
+static void draw_battle_message_box_extension(const kj_g2d_span *c,
+                                               const kj_g2d_fx *f, int bg, int sx0) {
+    if (bg != 1 || c->y1 != 192 || c->target->scale != 1.0f) {
+        return;
+    }
+    kj_g2d_span extra = *c;
+    extra.y0 = 192;
+    extra.y1 = 206;
+
+    kj_g2d_run run;
+    memset(&run, 0, sizeof(run));
+    if (kj_g2d_run_begin(&run, 256)) {
+        kj_g2d_text_bg(&extra, bg, &run);
+        const drawable extension = {NULL, run.first, run.count};
+        restore_2d_state_mode(&extra, sx0, true);
+        draw_layer_wide(&extra, f, bg, &extension);
+        kj_g2d_run_end(&run);
+    }
+
+    const int footer_y = kj_g2d_phys_y(c->target, 206);
+    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF000000u};
+    kj_g2d_fill_rects(c->screen, &footer, 1);
+    restore_2d_state_mode(c, sx0, true);
 }
 
 static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *drew_3d) {
@@ -1145,7 +1177,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state_mode(c, sx0, true);
             }
-            if (c->nrows && pr->bg_text[bg] && !battle_pixel_bg) {
+            if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
             } else if (c->nrows && !battle_pixel_bg) {
                 /* Affine and bitmap BGs keep the DS's 256 columns (no
@@ -1191,6 +1223,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 restore_2d_state(c, sx0);
             }
             if (battle_pixel_bg) {
+                draw_battle_message_box_extension(c, &f, bg, sx0);
                 c->target = display_target;
                 sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);

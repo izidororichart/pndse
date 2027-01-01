@@ -639,13 +639,13 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
  * must not expose the part that the DS hardware clipped. Keep the atlas UV
  * inset and crop it proportionally so the visible edge is not stretched. */
 static inline void put_quad_clipped(kj_v2d *v, int x, int y, int w, int h, uint16_t slot,
-                                    bool hf, bool vf, int left, int top, int right, int bottom) {
+                                    bool hf, bool vf, int left, int top, int right,
+                                    int bottom) {
     const int x0 = x > left ? x : left;
     const int y0 = y > top ? y : top;
     const int x1 = x + w < right ? x + w : right;
     const int y1 = y + h < bottom ? y + h : bottom;
     int16_t u0, v0, u1, v1;
-    float du, dv;
 
     if (x0 >= x1 || y0 >= y1) {
         return;
@@ -663,20 +663,17 @@ static inline void put_quad_clipped(kj_v2d *v, int x, int y, int w, int h, uint1
         v1 = t;
     }
 
-    du = (float)(u1 - u0) / (float)w;
-    dv = (float)(v1 - v0) / (float)h;
-    v[0] = (kj_v2d){(int16_t)x0, (int16_t)y0,
-                    (int16_t)lroundf(u0 + du * (float)(x0 - x)),
-                    (int16_t)lroundf(v0 + dv * (float)(y0 - y)), 255, 255, 255, 255};
-    v[1] = (kj_v2d){(int16_t)x1, (int16_t)y0,
-                    (int16_t)lroundf(u0 + du * (float)(x1 - x)),
-                    (int16_t)lroundf(v0 + dv * (float)(y0 - y)), 255, 255, 255, 255};
-    v[2] = (kj_v2d){(int16_t)x0, (int16_t)y1,
-                    (int16_t)lroundf(u0 + du * (float)(x0 - x)),
-                    (int16_t)lroundf(v0 + dv * (float)(y1 - y)), 255, 255, 255, 255};
-    v[3] = (kj_v2d){(int16_t)x1, (int16_t)y1,
-                    (int16_t)lroundf(u0 + du * (float)(x1 - x)),
-                    (int16_t)lroundf(v0 + dv * (float)(y1 - y)), 255, 255, 255, 255};
+    const float du = (float)(u1 - u0) / (float)w;
+    const float dv = (float)(v1 - v0) / (float)h;
+    const int16_t ux0 = (int16_t)lroundf(u0 + du * (float)(x0 - x));
+    const int16_t ux1 = (int16_t)lroundf(u0 + du * (float)(x1 - x));
+    const int16_t vy0 = (int16_t)lroundf(v0 + dv * (float)(y0 - y));
+    const int16_t vy1 = (int16_t)lroundf(v0 + dv * (float)(y1 - y));
+
+    v[0] = (kj_v2d){(int16_t)x0, (int16_t)y0, ux0, vy0, 255, 255, 255, 255};
+    v[1] = (kj_v2d){(int16_t)x1, (int16_t)y0, ux1, vy0, 255, 255, 255, 255};
+    v[2] = (kj_v2d){(int16_t)x0, (int16_t)y1, ux0, vy1, 255, 255, 255, 255};
+    v[3] = (kj_v2d){(int16_t)x1, (int16_t)y1, ux1, vy1, 255, 255, 255, 255};
 }
 
 /* ---------------------------------------------------------------- OBJs */

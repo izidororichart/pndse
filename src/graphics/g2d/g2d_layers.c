@@ -701,9 +701,13 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
                 if (dx != KJ_OBJ_FIELD_PLAYER) {
                     x += dx;
-                    if (dx != 0) {
-                        x_lo = KJ_LAYOUT_LEFT;
-                        x_hi = KJ_LAYOUT_RIGHT;
+                    if (dx != 0 && c->target->scale > 0.0f) {
+                        /* Shifted gauges can use the full physical screen width,
+                         * not just the legacy -32..288 layout interval. Convert
+                         * the target's physical edges back into DS coordinates. */
+                        x_lo = (int)floorf(-c->target->offset_x / c->target->scale);
+                        x_hi = (int)ceilf(((float)c->target->width - c->target->offset_x) /
+                                          c->target->scale);
                     }
                 }
             } else {

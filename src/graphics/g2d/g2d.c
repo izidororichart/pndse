@@ -1237,9 +1237,13 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 if (c->battle_obj_anchors) {
                     /* Tagged HP gauges may extend into the side margins.
                      * Untagged OBJs are still culled to DS columns in g2d_layers.c. */
+                    /* The player terrain can extend into the lower 14
+                     * rows that are revealed with the shifted message frame.
+                     * Keep the last OBJ span open to the same native limit. */
+                    const int obj_bottom = c->y1 == 192 ? 206 : c->y1;
                     kj_gpu_scissor(c->target->width, 0,
                                    kj_g2d_phys_y(c->target, c->y0), c->target->width,
-                                   kj_g2d_phys_y(c->target, c->y1));
+                                   kj_g2d_phys_y(c->target, obj_bottom));
                 }
             }
             if (c->field_player) {

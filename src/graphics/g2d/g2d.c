@@ -1144,6 +1144,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state_mode(c, sx0, true);
+                if (c->y1 == 192) {
+                    const kj_g2d_rect footer = {0, 180, display_target->width, 240, 0xFF000000u};
+                    kj_g2d_fill_rects(c->screen, &footer, 1);
+                    restore_2d_state_mode(c, sx0, true);
+                }
             }
             if (c->nrows && pr->bg_text[bg] && !battle_pixel_bg) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);

@@ -634,6 +634,51 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
     return out->count;
 }
 
+/* Clip a non-affine battle OBJ tile to the DS's native 256x192 viewport.
+ * This matters for sprites that cross the old screen edge: the wide target
+ * must not expose the part that the DS hardware clipped. Keep the atlas UV
+ * inset and crop it proportionally so the visible edge is not stretched. */
+static inline void put_quad_clipped(kj_v2d *v, int x, int y, int w, int h, uint16_t slot,
+                                    bool hf, bool vf, int left, int top, int right, int bottom) {
+    const int x0 = x > left ? x : left;
+    const int y0 = y > top ? y : top;
+    const int x1 = x + w < right ? x + w : right;
+    const int y1 = y + h < bottom ? y + h : bottom;
+    int16_t u0, v0, u1, v1;
+    float du, dv;
+
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+
+    kj_atlas_slot_uv(slot, &u0, &v0, &u1, &v1);
+    if (hf) {
+        const int16_t t = u0;
+        u0 = u1;
+        u1 = t;
+    }
+    if (vf) {
+        const int16_t t = v0;
+        v0 = v1;
+        v1 = t;
+    }
+
+    du = (float)(u1 - u0) / (float)w;
+    dv = (float)(v1 - v0) / (float)h;
+    v[0] = (kj_v2d){(int16_t)x0, (int16_t)y0,
+                    (int16_t)lroundf(u0 + du * (float)(x0 - x)),
+                    (int16_t)lroundf(v0 + dv * (float)(y0 - y)), 255, 255, 255, 255};
+    v[1] = (kj_v2d){(int16_t)x1, (int16_t)y0,
+                    (int16_t)lroundf(u0 + du * (float)(x1 - x)),
+                    (int16_t)lroundf(v0 + dv * (float)(y0 - y)), 255, 255, 255, 255};
+    v[2] = (kj_v2d){(int16_t)x0, (int16_t)y1,
+                    (int16_t)lroundf(u0 + du * (float)(x0 - x)),
+                    (int16_t)lroundf(v0 + dv * (float)(y1 - y)), 255, 255, 255, 255};
+    v[3] = (kj_v2d){(int16_t)x1, (int16_t)y1,
+                    (int16_t)lroundf(u0 + du * (float)(x1 - x)),
+                    (int16_t)lroundf(v0 + dv * (float)(y1 - y)), 255, 255, 255, 255};
+}
+
 /* ---------------------------------------------------------------- OBJs */
 
 static const uint8_t OBJ_W[4][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}, {0}};
@@ -694,13 +739,17 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
             y -= 256;
         }
         int x_lo = 0, x_hi = 256;
-        if (c->nrows) {
+        bool clip_native = false;
+        if (c->nrows || c->battle_obj_anchors) {
             /* OAM offsets are recorded per entry but belong to the game sprite:
-             * every piece of an HP gauge receives the same dx. */
+             * every piece of an HP gauge receives the same dx. Untagged battle
+             * sprites keep the DS viewport clip; only tagged gauges can extend
+             * into the wide side margins. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
                 if (dx != KJ_OBJ_FIELD_PLAYER) {
                     x += dx;
+                    clip_native = dx == 0;
                     if (dx != 0 && c->target->scale > 0.0f) {
                         /* Shifted gauges can use the full physical screen width,
                          * not just the legacy -32..288 layout interval. Convert
@@ -710,7 +759,7 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                                           c->target->scale);
                     }
                 }
-            } else {
+            } else if (c->nrows) {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
                 x_lo = KJ_LAYOUT_LEFT;
                 x_hi = KJ_LAYOUT_RIGHT;
@@ -782,7 +831,14 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                 if (!affine) {
                     const int qx = x + (hf ? (tw - 1 - tx) : tx) * 8;
                     const int qy = y + (vf ? (th - 1 - ty) : ty) * 8;
-                    put_quad(v, qx, qy, 8, 8, t.slot, hf, vf);
+                    if (clip_native && (qx < 0 || qy < 0 || qx + 8 > 256 || qy + 8 > 192)) {
+                        put_quad_clipped(v, qx, qy, 8, 8, t.slot, hf, vf, 0, 0, 256, 192);
+                        if (qx + 8 <= 0 || qy + 8 <= 0 || qx >= 256 || qy >= 192) {
+                            continue;
+                        }
+                    } else {
+                        put_quad(v, qx, qy, 8, 8, t.slot, hf, vf);
+                    }
                 } else {
                     int16_t u0, v0, u1, v1;
                     kj_atlas_slot_uv(t.slot, &u0, &v0, &u1, &v1);

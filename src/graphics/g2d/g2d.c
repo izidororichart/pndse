@@ -1057,7 +1057,7 @@ static void draw_battle_message_box_extension(const kj_g2d_span *c,
     }
 
     const int footer_y = kj_g2d_phys_y(c->target, 206);
-    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF808080u};
+    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF212121u};
     kj_g2d_fill_rects(c->screen, &footer, 1);
     restore_2d_state_mode(c, sx0, true);
 }

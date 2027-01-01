@@ -39,6 +39,8 @@ typedef struct kj_g2d_rect {
     uint32_t rgba; /* r | g << 8 | b << 16 | a << 24 */
 } kj_g2d_rect;
 void kj_g2d_fill_rects(int screen, const kj_g2d_rect *rects, int count);
+/* As above, also writes `stencil` into bits 0-1 for the filled physical pixels. */
+void kj_g2d_fill_rects_stencil(int screen, const kj_g2d_rect *rects, int count, uint8_t stencil);
 
 /* Atlas tiles stretched over physical-pixel rectangles (nearest), in one
  * pass. `slot` is from kj_atlas_tile() this frame; `rgba` modulates the

@@ -1030,6 +1030,65 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
     restore_2d_state(c, (int)t->offset_x);
 }
 
+/* Extend the battle dialogue box beyond the DS viewport without scaling it.
+ * Its tilemap continues below line 192, so draw those rows on the same native
+ * canvas and repeat the BG's outer edge pixels into the wide side margins. */
+static void draw_battle_message_box_extensions(kj_g2d_span *c, const kj_g2d_fx *f,
+                                               int bg, int sx0) {
+    kj_g2d_span extended = *c;
+    extended.y1 = c->y1 == 192 ? 208 : c->y1;
+
+    if (c->y1 == 192) {
+        kj_g2d_span bottom = *c;
+        kj_g2d_run run;
+        bottom.y0 = 192;
+        bottom.y1 = 208;
+        memset(&run, 0, sizeof(run));
+        if (kj_g2d_run_begin(&run, 128)) {
+            kj_g2d_text_bg(&bottom, bg, &run);
+            const drawable extra = {NULL, run.first, run.count};
+            restore_2d_state_mode(&bottom, sx0, true);
+            draw_layer(f, bg, &extra, false);
+            kj_g2d_run_end(&run);
+        }
+    }
+
+    /* The outer pixel of the message BG is black in the original artwork.
+     * Expand that one-pixel edge to both side margins, matching the old
+     * native-width battle box treatment. */
+    uint32_t first = 0;
+    kj_v2d *vertices = kj_gpu_quads_alloc(64, &first);
+    if (vertices != NULL) {
+        bool incomplete = false;
+        const uint32_t count = kj_g2d_edge_bands(&extended, bg, vertices, 64, &incomplete);
+        (void)incomplete;
+        for (uint32_t q = 0; q < count; ++q) {
+            kj_v2d *quad = vertices + q * 4u;
+            const bool left = quad[0].x < 0;
+            for (int k = 0; k < 4; ++k) {
+                const int x = quad[k].x;
+                quad[k].x = (int16_t)(left ? (x * 9) / 4 : 256 + ((x - 256) * 9) / 4);
+            }
+        }
+        const drawable edges = {NULL, first, count};
+        restore_2d_state_mode(&extended, sx0, true);
+        kj_gpu_scissor_target(extended.target->width, extended.target->height, 0,
+                              kj_g2d_phys_y(extended.target, extended.y0),
+                              extended.target->width,
+                              kj_g2d_phys_y(extended.target, extended.y1));
+        draw_layer(f, bg, &edges, false);
+        restore_2d_state_mode(&extended, sx0, true);
+        kj_gpu_quads_reset_to(first + count);
+    }
+
+    if (c->y1 == 192) {
+        const int footer_y = kj_g2d_phys_y(c->target, 208);
+        const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF000000u};
+        kj_g2d_fill_rects(c->screen, &footer, 1);
+        restore_2d_state_mode(c, sx0, true);
+    }
+}
+
 static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *drew_3d) {
     kj_g2d_fx f;
     kj_g2d_read_fx(c, &f);

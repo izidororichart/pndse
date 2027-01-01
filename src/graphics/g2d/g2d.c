@@ -1035,8 +1035,8 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
 }
 
 /* BG1's final 14 pixels lie below the DS viewport after the requested
- * dialogue-box shift. Decode that short strip natively, then paint the
- * remaining 10 physical rows black at the bottom of the 240-pixel target. */
+ * dialogue-box shift. Decode that short strip natively, then continue the
+ * frame's grey side fill through the remaining 10 physical rows. */
 static void draw_battle_message_box_extension(const kj_g2d_span *c,
                                                const kj_g2d_fx *f, int bg, int sx0) {
     if (bg != 1 || c->y1 != 192 || c->target->scale != 1.0f) {
@@ -1057,7 +1057,7 @@ static void draw_battle_message_box_extension(const kj_g2d_span *c,
     }
 
     const int footer_y = kj_g2d_phys_y(c->target, 206);
-    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF000000u};
+    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF808080u};
     kj_g2d_fill_rects(c->screen, &footer, 1);
     restore_2d_state_mode(c, sx0, true);
 }

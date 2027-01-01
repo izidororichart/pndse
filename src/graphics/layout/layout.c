@@ -14,7 +14,6 @@
 
 #include "graphics/layout/layout.h"
 
-#define COLS (KJ_LAYOUT_RIGHT - KJ_LAYOUT_LEFT)
 #define NONE INT16_MIN
 
 static bool bg_row(const kj_layout_row *t) {
@@ -66,27 +65,32 @@ static int16_t source_col(int pic, int h0, int w, int s) {
     return sx >= KJ_LAYOUT_SRC_LO && sx < KJ_LAYOUT_SRC_HI ? (int16_t)sx : NONE;
 }
 
-int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
-                       const kj_layout_bg *bg, kj_layout_seg *out, bool *unsupported) {
-    int16_t r[COLS];
+int kj_layout_segments_range(const kj_layout_row *rows, uint32_t n, uint32_t active,
+                             const kj_layout_bg *bg, int left, int right,
+                             kj_layout_seg *out, bool *unsupported) {
+    int16_t r[KJ_LAYOUT_MAX_COLS];
+    const int cols = right - left;
     const int h0 = h0_of(bg), m = bg->w - 1;
     bool missing = false;
 
     *unsupported = false;
+    if (cols <= 0 || cols > KJ_LAYOUT_MAX_COLS) {
+        *unsupported = true;
+        return 0;
+    }
     if (n > KJ_LAYOUT_MAX_ROWS) {
         n = KJ_LAYOUT_MAX_ROWS;
     }
-    /* SCALE wins over the other rows: the whole layer, 5/4 wide (Unown's
-     * wide title, soulsilver3ds/platform/title_layers.h: sx = (4x+2)/5). */
+    /* SCALE wins over the other rows: the whole layer, 5/4 wide. */
     for (uint32_t k = 0; k < n; ++k) {
         if ((active & (1u << k)) && rows[k].kind == KJ_LAYOUT_SCALE) {
-            out[0] = (kj_layout_seg){KJ_LAYOUT_LEFT, KJ_LAYOUT_RIGHT, 0, 2};
+            out[0] = (kj_layout_seg){(int16_t)left, (int16_t)right, 0, 2};
             return 1;
         }
     }
     /* r[] holds picture columns first. */
-    for (int s = KJ_LAYOUT_LEFT; s < KJ_LAYOUT_RIGHT; ++s) {
-        r[s - KJ_LAYOUT_LEFT] = (s >= 0 && s < 256) ? (int16_t)((s + h0) & m) : NONE;
+    for (int s = left; s < right; ++s) {
+        r[s - left] = (s >= 0 && s < 256) ? (int16_t)((s + h0) & m) : NONE;
     }
     for (uint32_t k = 0; k < n; ++k) {
         const kj_layout_row *t = &rows[k];
@@ -96,7 +100,9 @@ int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
         const bool scr = (t->bgs & KJ_LAYOUT_SCREEN) != 0;
         const int a0 = scr ? t->x0 : t->x0 - h0, a1 = scr ? t->x1 : t->x1 - h0;
         for (int s = a0 < 0 ? 0 : a0; s < a1 && s < 256; ++s) {
-            r[s - KJ_LAYOUT_LEFT] = NONE;
+            if (s >= left && s < right) {
+                r[s - left] = NONE;
+            }
         }
     }
     for (uint32_t k = 0; k < n; ++k) {
@@ -109,8 +115,8 @@ int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
         case KJ_LAYOUT_MOVE:
             for (int c = t->x0; c < t->x1; ++c) {
                 const int s = (scr ? c : c - h0) + t->dx;
-                if (s >= KJ_LAYOUT_LEFT && s < KJ_LAYOUT_RIGHT) {
-                    r[s - KJ_LAYOUT_LEFT] = (int16_t)((scr ? c + h0 : c) & m);
+                if (s >= left && s < right) {
+                    r[s - left] = (int16_t)((scr ? c + h0 : c) & m);
                 }
             }
             break;
@@ -118,19 +124,19 @@ int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
         case KJ_LAYOUT_FILL:
             for (int c = t->x0; c < t->x1; ++c) {
                 const int s = scr ? c : c - h0;
-                if (s >= KJ_LAYOUT_LEFT && s < KJ_LAYOUT_RIGHT) {
+                if (s >= left && s < right) {
                     int pic = t->kind == KJ_LAYOUT_COPY ? t->arg + (c - t->x0) : t->arg;
                     if (scr) {
-                        pic += h0; /* arg is a screen column */
+                        pic += h0;
                     }
-                    r[s - KJ_LAYOUT_LEFT] = (int16_t)(pic & m);
+                    r[s - left] = (int16_t)(pic & m);
                 }
             }
             break;
         case KJ_LAYOUT_WRAP:
-            for (int s = KJ_LAYOUT_LEFT; s < KJ_LAYOUT_RIGHT; ++s) {
+            for (int s = left; s < right; ++s) {
                 if (s < 0 || s >= 256) {
-                    r[s - KJ_LAYOUT_LEFT] = (int16_t)((s + h0) & m);
+                    r[s - left] = (int16_t)((s + h0) & m);
                 }
             }
             break;
@@ -139,27 +145,27 @@ int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
         }
     }
     /* Picture columns -> source screen columns. */
-    for (int i = 0; i < COLS; ++i) {
+    for (int i = 0; i < cols; ++i) {
         if (r[i] != NONE) {
-            r[i] = source_col(r[i], h0, bg->w, i + KJ_LAYOUT_LEFT);
+            r[i] = source_col(r[i], h0, bg->w, i + left);
             missing |= r[i] == NONE;
         }
     }
     /* Runs of constant offset, or of one repeated column. */
     int count = 0;
-    for (int i = 0; i < COLS;) {
+    for (int i = 0; i < cols;) {
         if (r[i] == NONE) {
             ++i;
             continue;
         }
         int j = i + 1;
-        const bool stretch = j < COLS && r[j] == r[i];
+        const bool stretch = j < cols && r[j] == r[i];
         if (stretch) {
-            while (j < COLS && r[j] == r[i]) {
+            while (j < cols && r[j] == r[i]) {
                 ++j;
             }
         } else {
-            while (j < COLS && r[j] != NONE && r[j] == r[j - 1] + 1) {
+            while (j < cols && r[j] != NONE && r[j] == r[j - 1] + 1) {
                 ++j;
             }
         }
@@ -167,12 +173,18 @@ int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
             *unsupported = true;
             break;
         }
-        out[count++] = (kj_layout_seg){(int16_t)(i + KJ_LAYOUT_LEFT), (int16_t)(j + KJ_LAYOUT_LEFT),
-                                       r[i], stretch ? 1 : 0};
+        out[count++] = (kj_layout_seg){(int16_t)(i + left), (int16_t)(j + left), r[i],
+                                       stretch ? 1 : 0};
         i = j;
     }
     *unsupported |= missing;
     return count;
+}
+
+int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
+                       const kj_layout_bg *bg, kj_layout_seg *out, bool *unsupported) {
+    return kj_layout_segments_range(rows, n, active, bg, KJ_LAYOUT_LEFT, KJ_LAYOUT_RIGHT,
+                                    out, unsupported);
 }
 
 int kj_layout_obj_dx(const kj_layout_row *rows, uint32_t n, int cx, int cy) {

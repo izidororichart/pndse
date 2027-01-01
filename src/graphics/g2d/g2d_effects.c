@@ -369,6 +369,37 @@ void kj_g2d_fill_rects(int screen, const kj_g2d_rect *rects, int count) {
     kj_gpu_draw_quads(first, n);
 }
 
+void kj_g2d_fill_rects_stencil(int screen, const kj_g2d_rect *rects, int count, uint8_t stencil) {
+    static const int16_t no_uv[4];
+    uint32_t first, n = 0;
+
+    if (rects == NULL || count <= 0) {
+        return;
+    }
+    const kj_target *t = kj_target_get(screen);
+    kj_v2d *v = kj_gpu_quads_alloc((uint32_t)count, &first);
+    if (v == NULL) {
+        return;
+    }
+    for (int i = 0; i < count; ++i) {
+        const kj_g2d_rect *r = &rects[i];
+        if (clipped_quad(v + n * 4u, t, r->x0, r->y0, r->x1, r->y1, no_uv, r->rgba)) {
+            ++n;
+        }
+    }
+    kj_gpu_quads_reset_to(first + n);
+    if (n == 0) {
+        return;
+    }
+    begin_physical(screen, t);
+    kj_gpu_tev_vertex_color();
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_StencilTest(true, GPU_ALWAYS, stencil, 0, 0x03);
+    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+    kj_gpu_draw_quads(first, n);
+}
+
 void kj_g2d_tiles(int screen, const kj_g2d_tile_rect *rects, int count) {
     uint32_t first, n = 0;
 

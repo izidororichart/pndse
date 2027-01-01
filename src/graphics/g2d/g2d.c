@@ -1250,6 +1250,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 restore_2d_state(c, sx0);
             }
             if (battle_pixel_bg) {
+                draw_battle_message_box_extensions(c, &f, bg, sx0);
                 c->target = display_target;
                 sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);

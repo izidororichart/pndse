@@ -1056,9 +1056,6 @@ static void draw_battle_message_box_extension(const kj_g2d_span *c,
         kj_g2d_run_end(&run);
     }
 
-    const int footer_y = kj_g2d_phys_y(c->target, 206);
-    const kj_g2d_rect footer = {0, footer_y, c->target->width, c->target->height, 0xFF212121u};
-    kj_g2d_fill_rects_stencil(c->screen, &footer, 1, 2u);
     restore_2d_state_mode(c, sx0, true);
 }
 
@@ -1265,10 +1262,23 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             }
         }
     }
+    /* The lower strip belongs to BG1's shifted message box, but sits
+     * below the 192-line DS viewport. Draw it after every BG/3D/OBJ layer so
+     * later layers cannot overwrite its stencil. Wait for BG1's entrance
+     * scroll to finish so the footer appears with the rest of the frame. */
+    if (battle_pixel_ui && c->y1 == 192 && (layers_on & (1u << 1)) &&
+        (r16(c->regs, 0x16) & 0x1FFu) == 0x1F2u) {
+        const int footer_y = kj_g2d_phys_y(&battle_ui_target, 206);
+        const kj_g2d_rect footer = {0, footer_y, display_target->width,
+                                    display_target->height, 0xFF212121u};
+        kj_g2d_fill_rects_stencil(c->screen, &footer, 1, 2u);
+        restore_2d_state(c, sx0);
+    }
+
     /* (A Gym Leader's VS wipe darkens the field around its band: the side
      * 3D darkens with the middle.) */
     kj_g2d_open_wide_3d_scissor(c);
-    kj_g2d_brightness_pass(&f);
+    kj_g2d_brightness_pass(c, &f);
 }
 
 static uint32_t ds_to_rgba(uint16_t c) {

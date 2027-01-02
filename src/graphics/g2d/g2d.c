@@ -1034,9 +1034,86 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
     restore_2d_state(c, (int)t->offset_x);
 }
 
+/* Read a BG1 pixel from live VRAM/palette state. Unlike a literal physical
+ * fill colour, this follows PaletteData fades performed by the game. */
+static bool battle_bg1_palette_pixel(const kj_g2d_span *c, int x, int y, uint16_t *out) {
+    const uint16_t cnt = r16(c->regs, 0x0A);
+    const int w = (cnt & (1u << 14)) ? 512 : 256;
+    const int h = (cnt & (1u << 15)) ? 512 : 256;
+    const int hofs = r16(c->regs, 0x14) & 0x1FF;
+    const int vofs = r16(c->regs, 0x16) & 0x1FF;
+    const bool bpp8 = (cnt & 0x80u) != 0;
+    const bool ext = bpp8 && (c->dispcnt & (1u << 30)) != 0;
+    const int mx = (x + hofs) & (w - 1);
+    const int my = (y + vofs) & (h - 1);
+    uint32_t char_base = ((cnt >> 2) & 15u) * 0x4000u;
+    uint32_t scr_base = ((cnt >> 8) & 31u) * 0x800u;
+    if (c->engine == 0) {
+        char_base += ((c->dispcnt >> 24) & 7u) * 0x10000u;
+        scr_base += ((c->dispcnt >> 27) & 7u) * 0x10000u;
+    }
+    const uint32_t mask = c->bg_vram_size - 1u;
+    const uint32_t map = scr_base + (uint32_t)((my >> 8) * (w >> 8)) * 0x800u +
+                         (uint32_t)((my & 255) >> 3) * 64u +
+                         (uint32_t)(mx >> 8) * 0x800u +
+                         (uint32_t)((mx & 255) >> 3) * 2u;
+    const uint16_t entry = r16(c->bg_vram, (unsigned)(map & mask));
+    const int tx0 = mx & 7;
+    const int ty0 = my & 7;
+    const int tx = (entry & (1u << 10)) ? 7 - tx0 : tx0;
+    const int ty = (entry & (1u << 11)) ? 7 - ty0 : ty0;
+    const uint32_t tile_bytes = bpp8 ? 64u : 32u;
+    const uint32_t tile = (char_base + (uint32_t)(entry & 0x3FFu) * tile_bytes) & mask;
+    unsigned palette_index;
+    const uint16_t *palette;
+    if (bpp8) {
+        palette_index = c->bg_vram[(tile + (uint32_t)ty * 8u + (uint32_t)tx) & mask];
+        if (palette_index == 0) {
+            return false;
+        }
+        if (ext) {
+            const int slot = 1 + (((cnt >> 13) & 1u) ? 2 : 0);
+            const uint8_t *ext_palette = kj_g2d_ext_bg_slot(c->in, c->engine, slot);
+            if (ext_palette == NULL) {
+                return false;
+            }
+            palette = (const uint16_t *)ext_palette + (entry >> 12) * 256u;
+        } else {
+            palette = kj_g2d_pltt_ptr(c->in->mem, c->engine, 0);
+        }
+    } else {
+        const uint8_t packed = c->bg_vram[(tile + (uint32_t)ty * 4u + (uint32_t)tx / 2u) & mask];
+        const unsigned pixel = (tx & 1) ? packed >> 4 : packed & 0x0Fu;
+        if (pixel == 0) {
+            return false;
+        }
+        palette_index = (unsigned)(entry >> 12) * 16u + pixel;
+        palette = kj_g2d_pltt_ptr(c->in->mem, c->engine, 0);
+    }
+    *out = (uint16_t)(palette[palette_index] & 0x7FFFu);
+    return true;
+}
+
+/* The footer continues BG1 below the native viewport. Use the current colour
+ * of the last visible BG1 row so CPU-side palette fades also affect it. */
+static uint32_t battle_footer_palette_color(const kj_g2d_span *c) {
+    static const int xs[] = {128, 127, 129, 126, 130, 124, 132, 120, 136};
+    uint16_t rgb15;
+    for (unsigned i = 0; i < sizeof(xs) / sizeof(xs[0]); ++i) {
+        if (battle_bg1_palette_pixel(c, xs[i], 205, &rgb15)) {
+            const uint32_t r = rgb15 & 31u;
+            const uint32_t g = (rgb15 >> 5) & 31u;
+            const uint32_t b = (rgb15 >> 10) & 31u;
+            return 0xFF000000u | ((r << 3) | (r >> 2)) |
+                   (((g << 3) | (g >> 2)) << 8) | (((b << 3) | (b >> 2)) << 16);
+        }
+    }
+    return 0xFF212121u;
+}
+
 /* BG1's final 14 pixels lie below the DS viewport after the requested
  * dialogue-box shift. Decode that short strip natively, then continue the
- * frame's grey side fill through the remaining 10 physical rows. */
+ * frame's palette-matched side fill through the remaining 10 physical rows. */
 static void draw_battle_message_box_extension(const kj_g2d_span *c,
                                                const kj_g2d_fx *f, int bg, int sx0) {
     if (bg != 1 || c->y1 != 192 || c->target->scale != 1.0f) {
@@ -1270,7 +1347,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
         (r16(c->regs, 0x16) & 0x1FFu) == 0x1F2u) {
         const int footer_y = kj_g2d_phys_y(&battle_ui_target, 206);
         const kj_g2d_rect footer = {0, footer_y, display_target->width,
-                                    display_target->height, 0xFF212121u};
+                                    display_target->height, battle_footer_palette_color(c)};
         kj_g2d_fill_rects_stencil(c->screen, &footer, 1, 2u);
         restore_2d_state(c, sx0);
     }

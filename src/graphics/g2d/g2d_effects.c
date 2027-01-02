@@ -234,7 +234,48 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
     C3D_AlphaTest(true, GPU_GREATER, 0);
 }
 
-void kj_g2d_brightness_pass(const kj_g2d_fx *f) {
+/* The 14-pixel battle-message footer sits below the DS 192-line viewport.
+ * It is present only after BG1 has completed its opening scroll. */
+static bool battle_footer_visible(const kj_g2d_span *c) {
+    return c != NULL && c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+           c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->view == NULL && !c->capture &&
+           (c->dispcnt & (1u << 9)) != 0 && (r16(c->regs, 0x16) & 0x1FFu) == 0x1F2u;
+}
+
+/* Apply the same brightness blend to the physical footer rectangle. Use an
+ * identity physical-pixel transform because these rows are outside DS space. */
+static void draw_battle_footer_brightness(const kj_g2d_span *c, uint32_t color, uint32_t k) {
+    if (!battle_footer_visible(c)) {
+        return;
+    }
+    const kj_target *t = c->target;
+    const int y0 = ((t->height - 192) / 2) + 206;
+    const int y1 = t->height;
+    uint32_t q;
+    if (!rect_quad(0, y0, t->width, y1, color, &q)) {
+        return;
+    }
+
+    const kj_g2d_view identity = {1.0f, 1.0f, 0.0f, 0.0f, 0, 0, t->width, t->height};
+    kj_gpu_use_program(KJ_PROGRAM_2D);
+    set_view_xform(t, &identity);
+    kj_gpu_tev_vertex_color();
+    C3D_BlendingColor(k << 24);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_CONSTANT_ALPHA, GPU_ONE_MINUS_CONSTANT_ALPHA,
+                   GPU_ZERO, GPU_ONE);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
+    kj_gpu_scissor(t->width, 0, y0, t->width, y1);
+    kj_gpu_draw_quads(q, 1);
+    kj_gpu_scissor_off();
+    kj_g2d_set_span_xform(c);
+#ifndef HGSS_PROFILE_OFF
+    ++kj_g2d_counters.draws;
+#endif
+}
+
+void kj_g2d_brightness_pass(const kj_g2d_span *c, const kj_g2d_fx *f) {
     if (f->mode < 2 || f->evy <= 0.0f) {
         return;
     }
@@ -251,6 +292,7 @@ void kj_g2d_brightness_pass(const kj_g2d_fx *f) {
     C3D_StencilTest(true, GPU_EQUAL, 2, 2, 0);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
     kj_gpu_draw_quads(q, 1);
+    draw_battle_footer_brightness(c, color, k);
 #ifndef HGSS_PROFILE_OFF
     ++kj_g2d_counters.draws;
 #endif
@@ -282,6 +324,7 @@ void kj_g2d_master_brightness(const kj_g2d_span *c, uint16_t mb) {
                    GPU_ZERO, GPU_ONE);
     C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
     kj_gpu_draw_quads(q, 1);
+    draw_battle_footer_brightness(c, mode == 1 ? 0xFFFFFFFFu : 0xFF000000u, k);
 #ifndef HGSS_PROFILE_OFF
     ++kj_g2d_counters.draws;
 #endif

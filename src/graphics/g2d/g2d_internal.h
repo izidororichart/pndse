@@ -269,7 +269,7 @@ void kj_g2d_blend_off(void);
 void kj_g2d_blend_alpha(float eva, float evb);
 void kj_g2d_open_wide_3d_scissor(const kj_g2d_span *c);
 void kj_g2d_write_windows(const kj_g2d_span *c);
-void kj_g2d_brightness_pass(const kj_g2d_fx *f);
+void kj_g2d_brightness_pass(const kj_g2d_span *c, const kj_g2d_fx *f);
 void kj_g2d_master_brightness(const kj_g2d_span *c, uint16_t mb);
 void kj_g2d_side_black(void);
 
